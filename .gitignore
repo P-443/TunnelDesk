@@ -1,0 +1,15 @@
+# .NET
+bin/
+obj/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+
+# Generated branding/package outputs
+installer/output/
+
+# Local tool/cache outputs
+.dotnet/
+.xdg-runtime/
