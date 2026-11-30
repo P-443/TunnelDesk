@@ -48,6 +48,9 @@ public sealed class TestHarness
             ("direct-tcpip reaches the embedded UDP gateway", DirectTcpipToGatewayAsync),
             ("credential stays stable across restart", CredentialStabilityAsync),
             ("automatic outbound interface detection", OutboundDetectionAsync),
+            ("DNS resolver handles literals and localhost", DnsResolverBasicsAsync),
+            ("outbound connector reaches a local listener", OutboundConnectorAsync),
+            ("internet direct-tcpip through the server (opt-in)", InternetForwardAsync),
             ("abrupt client disconnect stays quiet", AbruptDisconnectAsync),
         };
 
@@ -423,6 +426,75 @@ public sealed class TestHarness
         Require(!string.IsNullOrWhiteSpace(outbound.Name), "an outbound interface is reported");
         Require(!string.IsNullOrWhiteSpace(outbound.DnsServer), "a DNS server is reported");
         return Task.CompletedTask;
+    }
+
+    private static async Task DnsResolverBasicsAsync()
+    {
+        var logs = new List<TunnelLogEntry>();
+        var resolver = new DnsResolver(["127.0.0.1:1"], log: logs.Add);
+
+        IPAddress[] literal = await resolver.ResolveAsync("10.20.30.40");
+        Require(literal.Length == 1 && literal[0].ToString() == "10.20.30.40", "IPv4 literal passes through");
+
+        IPAddress[] loopback = await resolver.ResolveAsync("localhost");
+        Require(loopback.Contains(IPAddress.Loopback), "localhost resolves without a DNS query");
+    }
+
+    private async Task OutboundConnectorAsync()
+    {
+        await using var echo = new LoopbackEchoServer();
+        echo.Start();
+
+        var logs = new List<TunnelLogEntry>();
+        var resolver = new DnsResolver(["127.0.0.1:1"], log: logs.Add);
+        var connector = new OutboundConnector(
+            new OutboundInterface("test", string.Empty, "1.1.1.1"), resolver, logs.Add);
+
+        using (OutboundConnection connection = await connector.ConnectAsync("localhost", echo.Port)
+                   .WaitAsync(TimeSpan.FromSeconds(10)))
+        {
+            Require(connection.RemoteEndPoint.Port == echo.Port, "connector dialled the requested port");
+            Require(connection.LocalEndPoint is not null, "connector reports its local endpoint");
+            await using NetworkStream stream = connection.Client.GetStream();
+            byte[] payload = Encoding.UTF8.GetBytes("connector\n");
+            await stream.WriteAsync(payload);
+            await stream.FlushAsync();
+
+            byte[] buffer = new byte[64];
+            int read = await stream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(Encoding.UTF8.GetString(buffer, 0, read) == "echo:connector\n",
+                "connector stream round-trips a line");
+        }
+
+        Require(logs.Any(l => l.Message.Contains("Outbound TCP", StringComparison.Ordinal)),
+            "outbound connect is logged");
+    }
+
+    private async Task InternetForwardAsync()
+    {
+        if (Environment.GetEnvironmentVariable("TUNNELDESK_NET_TEST") != "1") return;
+
+        await using var server = new TunnelServer();
+        var logs = new List<TunnelLogEntry>();
+        server.LogReceived += (_, entry) => logs.Add(entry);
+        var credential = CredentialGenerator.Create();
+        await server.StartAsync(NewOptions(credential, port: 34022));
+        await using var client = await ConnectClientAsync(server, credential);
+
+        await using var stream = await client.Session
+            .StreamToRemotePortAsync("example.com", 80)
+            .WaitAsync(TimeSpan.FromSeconds(20));
+        byte[] request = Encoding.ASCII.GetBytes("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n");
+        await stream.WriteAsync(request);
+        await stream.FlushAsync();
+
+        byte[] buffer = new byte[512];
+        int read = await stream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+        string response = Encoding.ASCII.GetString(buffer, 0, read);
+        Require(response.StartsWith("HTTP/1.", StringComparison.Ordinal),
+            $"internet response started with '{response[..Math.Min(24, response.Length)]}'");
+        Require(logs.Any(l => l.Message.StartsWith("DNS example.com", StringComparison.Ordinal)),
+            "server-side DNS resolution is logged");
     }
 
     private async Task AbruptDisconnectAsync()

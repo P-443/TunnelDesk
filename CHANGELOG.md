@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.5] - 2026-11-30
+
+### Fixed
+- `direct-tcpip` targets are resolved by TunnelDesk's own DNS client instead of the Windows resolver, so a same-machine VPN client can no longer hijack or loop hostname lookups.
+- Outbound TCP and UDP sockets are pinned to the detected physical adapter with `IP_UNICAST_IF` and a bound source address, so tunneled traffic cannot be routed back into the SSH listener.
+- Forwarded channels keep pumping after the channel-open call returns; a slow destination no longer stalls other channel opens.
+
+### Changed
+- New strong black UI: pure-black canvas, compact rail with active-state navigation, hero profile card, quick-copy actions and a NetMod connect guide.
+- Removed the telemetry timer and packet/session counters from the interface; every displayed value stays copyable.
+
 ## [1.0.4] - 2026-11-30
 
 ### Added

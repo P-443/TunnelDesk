@@ -1,33 +1,52 @@
 <Window x:Class="TunnelDesk.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TunnelDesk" Icon="Assets/TunnelDesk.ico" Height="760" Width="1120" MinWidth="980" MinHeight="660"
-        Background="#121316" Foreground="#F3F4F6">
+        Title="TunnelDesk" Icon="Assets/TunnelDesk.ico" Height="780" Width="1180"
+        MinWidth="1040" MinHeight="700"
+        Background="#000000" Foreground="#F5F5F7"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
     <Window.Resources>
-        <SolidColorBrush x:Key="Bg" Color="#121316" />
-        <SolidColorBrush x:Key="Rail" Color="#18191E" />
-        <SolidColorBrush x:Key="Header" Color="#15161A" />
-        <SolidColorBrush x:Key="Surface" Color="#202229" />
-        <SolidColorBrush x:Key="SurfaceAlt" Color="#191A20" />
-        <SolidColorBrush x:Key="Border" Color="#2C2F3A" />
-        <SolidColorBrush x:Key="Text" Color="#F3F4F6" />
-        <SolidColorBrush x:Key="Muted" Color="#9CA3AF" />
-        <SolidColorBrush x:Key="Accent" Color="#FF5A5F" />
-        <SolidColorBrush x:Key="AccentSoft" Color="#F28B82" />
-        <SolidColorBrush x:Key="Success" Color="#6FD08C" />
-        <SolidColorBrush x:Key="Warning" Color="#FBBF24" />
-        <SolidColorBrush x:Key="Error" Color="#F87171" />
+        <SolidColorBrush x:Key="Bg" Color="#000000" />
+        <SolidColorBrush x:Key="Rail" Color="#060607" />
+        <SolidColorBrush x:Key="Header" Color="#000000" />
+        <SolidColorBrush x:Key="Surface" Color="#0B0B0D" />
+        <SolidColorBrush x:Key="SurfaceAlt" Color="#101013" />
+        <SolidColorBrush x:Key="Raised" Color="#141418" />
+        <SolidColorBrush x:Key="Border" Color="#1C1C20" />
+        <SolidColorBrush x:Key="BorderStrong" Color="#2A2A30" />
+        <SolidColorBrush x:Key="Text" Color="#F5F5F7" />
+        <SolidColorBrush x:Key="Muted" Color="#8A8A95" />
+        <SolidColorBrush x:Key="Accent" Color="#FF3B4E" />
+        <SolidColorBrush x:Key="AccentSoft" Color="#FF8A94" />
+        <SolidColorBrush x:Key="Success" Color="#39E58C" />
+        <SolidColorBrush x:Key="Warning" Color="#FFC24B" />
+        <SolidColorBrush x:Key="Error" Color="#FF5C5C" />
 
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource Surface}" />
             <Setter Property="BorderBrush" Value="{StaticResource Border}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="24,22" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="26,24" />
+        </Style>
+
+        <Style x:Key="Eyebrow" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{StaticResource Accent}" />
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+        </Style>
+
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{StaticResource Text}" />
         </Style>
@@ -37,43 +56,53 @@
             <Setter Property="Foreground" Value="{StaticResource Muted}" />
         </Style>
 
+        <Style x:Key="Value" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+        </Style>
+
         <Style x:Key="Mono" TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource SurfaceAlt}" />
+            <Setter Property="Background" Value="#08080A" />
             <Setter Property="Foreground" Value="{StaticResource Text}" />
             <Setter Property="BorderBrush" Value="{StaticResource Border}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,8" />
-            <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="CaretBrush" Value="{StaticResource AccentSoft}" />
+            <Setter Property="SelectionBrush" Value="{StaticResource Accent}" />
             <Setter Property="IsReadOnly" Value="True" />
             <Setter Property="Focusable" Value="True" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <Style x:Key="ActionButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource SurfaceAlt}" />
+            <Setter Property="Background" Value="{StaticResource Raised}" />
             <Setter Property="Foreground" Value="{StaticResource Text}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Border}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,8" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="16,9" />
+            <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
                                               Margin="{TemplateBinding Padding}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentSoft}" />
+                                <Setter TargetName="Bd" Property="Background" Value="#1B1B20" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3A3A42" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#232329" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.35" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -81,26 +110,30 @@
             </Setter>
         </Style>
 
-        <Style x:Key="PillButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+        <Style x:Key="PrimaryButton" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource Accent}" />
-            <Setter Property="Foreground" Value="#201417" />
-            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="#0A0507" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="26,10" />
+            <Setter Property="FontSize" Value="13.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Padding" Value="28,10" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="20"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="22">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                <Setter TargetName="Bd" Property="Background" Value="#FF5464" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E52E41" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.35" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -108,7 +141,7 @@
             </Setter>
         </Style>
 
-        <Style x:Key="StartPill" TargetType="Button" BasedOn="{StaticResource PillButton}">
+        <Style x:Key="StartPill" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsRunning, Mode=OneWay}" Value="True">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -116,8 +149,10 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="StopPill" TargetType="Button" BasedOn="{StaticResource PillButton}">
+        <Style x:Key="StopPill" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
             <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="Background" Value="#1E1E24" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsRunning, Mode=OneWay}" Value="True">
                     <Setter Property="Visibility" Value="Visible" />
@@ -130,21 +165,23 @@
             <Setter Property="Foreground" Value="{StaticResource Muted}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="6,3" />
+            <Setter Property="Margin" Value="8,3" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8"
-                                BorderBrush="{StaticResource Accent}" BorderThickness="3,0,0,0" Padding="10,12">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
+                                BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="0,11">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface}" />
+                                <Setter TargetName="Bd" Property="Background" Value="#111114" />
+                                <Setter Property="Foreground" Value="{StaticResource Text}" />
                             </Trigger>
-                            <Trigger Property="IsFocused" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface}" />
-                                <Setter Property="Foreground" Value="{StaticResource AccentSoft}" />
+                            <Trigger Property="Tag" Value="active">
+                                <Setter TargetName="Bd" Property="Background" Value="#141417" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                <Setter Property="Foreground" Value="{StaticResource Text}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -156,17 +193,164 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="36" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9"
+                                BorderBrush="{StaticResource Border}" BorderThickness="1">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Raised}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrong}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StatusPill" TargetType="Border">
+            <Setter Property="Background" Value="#101013" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="12,6" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True"
+                                   ViewportSize="{TemplateBinding ViewportSize}">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="#31313A" CornerRadius="3" Margin="2,2" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" />
+                                </Track.IncreaseRepeatButton>
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" />
+                                </Track.DecreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkCombo" TargetType="ComboBox">
+            <Setter Property="Background" Value="#08080A" />
+            <Setter Property="Foreground" Value="{StaticResource Text}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bd" Background="{StaticResource SurfaceAlt}"
+                                                BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="9">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="34" />
+                                                </Grid.ColumnDefinitions>
+                                                <ContentPresenter Grid.Column="0" Margin="12,9"
+                                                                  Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                                  ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                                  VerticalAlignment="Center" />
+                                                <Path Grid.Column="1" Data="M0,0 L5,5 L10,0" Stroke="{StaticResource Muted}"
+                                                      StrokeThickness="1.6" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderStrong}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+                                <Border Background="#0E0E11" BorderBrush="{StaticResource BorderStrong}"
+                                        BorderThickness="1" CornerRadius="9" Margin="0,4,0,0"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer MaxHeight="240">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="{StaticResource Text}" />
+                        <Setter Property="Padding" Value="12,9" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#1C1C22" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#24161A" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LogItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" Padding="14,8">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#101014" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#17171C" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -177,7 +361,7 @@
 
     <Grid Background="{StaticResource Bg}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="92" />
+            <ColumnDefinition Width="84" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -190,51 +374,52 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Border Width="44" Height="44" CornerRadius="10" Background="{StaticResource Surface}"
-                        BorderBrush="{StaticResource Accent}" BorderThickness="1" HorizontalAlignment="Center"
-                        Margin="0,22,0,0">
+                <Border Width="42" Height="42" CornerRadius="12" Background="{StaticResource Accent}"
+                        HorizontalAlignment="Center" Margin="0,24,0,0">
                     <Viewbox Margin="11">
                         <Path Data="M12,2 L21,7 V17 L12,22 L3,17 V7 Z M12,6 L7,9 V15 L12,18 L17,15 V9 Z"
-                              Fill="{StaticResource Accent}" />
+                              Fill="#0A0507" />
                     </Viewbox>
                 </Border>
 
-                <StackPanel Grid.Row="1" Margin="0,26,0,0">
-                    <Button Style="{StaticResource NavButton}" Click="ShowProfile"
+                <StackPanel Grid.Row="1" Margin="0,30,0,0">
+                    <Button x:Name="NavProfile" Style="{StaticResource NavButton}" Click="ShowProfile"
                             AutomationProperties.Name="SSH Profile" ToolTip="SSH Profile">
                         <StackPanel>
-                            <Path Data="M4,10 L10,4 L16,10 M6,10 V18 H14 V10" Stroke="{StaticResource AccentSoft}"
+                            <Path Data="M4,10 L10,4 L16,10 M6,10 V18 H14 V10"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.7" Fill="Transparent" Width="22" Height="22"
                                   Stretch="Uniform" HorizontalAlignment="Center" />
-                            <TextBlock Text="SSH" FontSize="10" HorizontalAlignment="Center" />
-                            <TextBlock Text="Profile" FontSize="10" HorizontalAlignment="Center" />
+                            <TextBlock Text="Profile" FontSize="10.5" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource NavButton}" Click="ShowAccount"
+                    <Button x:Name="NavAccount" Style="{StaticResource NavButton}" Click="ShowAccount"
                             AutomationProperties.Name="Account" ToolTip="Account">
                         <StackPanel>
                             <Path Data="M12,11 A4,4 0 1,1 12,3 A4,4 0 1,1 12,11 M4,20 C4,16 20,16 20,20"
-                                  Stroke="{StaticResource AccentSoft}" StrokeThickness="1.7" Fill="Transparent"
-                                  Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" />
-                            <TextBlock Text="Account" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource NavButton}" Click="ShowLogs"
-                            AutomationProperties.Name="Logs" ToolTip="Logs">
-                        <StackPanel>
-                            <Path Data="M5,5 H19 M5,10 H19 M5,15 H14" Stroke="{StaticResource AccentSoft}"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.7" Fill="Transparent" Width="22" Height="22"
                                   Stretch="Uniform" HorizontalAlignment="Center" />
-                            <TextBlock Text="Logs" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            <TextBlock Text="Account" FontSize="10.5" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="NavLogs" Style="{StaticResource NavButton}" Click="ShowLogs"
+                            AutomationProperties.Name="Logs" ToolTip="Logs">
+                        <StackPanel>
+                            <Path Data="M5,5 H19 M5,10 H19 M5,15 H14"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.7" Fill="Transparent" Width="22" Height="22"
+                                  Stretch="Uniform" HorizontalAlignment="Center" />
+                            <TextBlock Text="Logs" FontSize="10.5" HorizontalAlignment="Center" Margin="0,5,0,0" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-                <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,22">
-                    <Ellipse Width="10" Height="10" HorizontalAlignment="Center">
+                <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,24">
+                    <Ellipse Width="8" Height="8" HorizontalAlignment="Center">
                         <Ellipse.Style>
                             <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource Muted}" />
+                                <Setter Property="Fill" Value="#3A3A42" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsRunning, Mode=OneWay}" Value="True">
                                         <Setter Property="Fill" Value="{StaticResource Success}" />
@@ -243,38 +428,41 @@
                             </Style>
                         </Ellipse.Style>
                     </Ellipse>
-                    <TextBlock Text="{Binding Status, Mode=OneWay}" FontSize="10" Foreground="{StaticResource Muted}"
-                               Margin="0,6,0,0" TextAlignment="Center" />
+                    <TextBlock Text="{Binding Status, Mode=OneWay}" FontSize="9.5" Foreground="{StaticResource Muted}"
+                               Margin="0,7,0,0" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="72" />
                 </StackPanel>
             </Grid>
         </Border>
 
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="66" />
+                <RowDefinition Height="72" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Background="{StaticResource Header}" BorderBrush="{StaticResource Border}"
-                    BorderThickness="0,0,0,1" Padding="36,0">
+                    BorderThickness="0,0,0,1" Padding="34,0">
                 <Grid>
-                    <TextBlock x:Name="HeaderTitle" Text="SSH Profile" FontSize="18" FontWeight="SemiBold"
-                               VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeaderTitle" Text="SSH Profile" FontSize="17" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <Border Background="#101013" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                                CornerRadius="10" Padding="9,4" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="LOCAL-SSH" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Muted}" />
+                        </Border>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource IconButton}" Click="ShowAccount" ToolTip="Account details (fixed for session)"
-                                AutomationProperties.Name="Open account">
-                            <Path Data="M12,5 V19 M5,12 H19" Stroke="{StaticResource AccentSoft}"
-                                  StrokeThickness="1.8" Fill="Transparent" Width="18" Height="18" Stretch="Uniform" />
-                        </Button>
                         <Button Style="{StaticResource IconButton}" Command="{Binding CopyAccountCommand, Mode=OneWay}"
                                 ToolTip="Copy ssh:// URI" AutomationProperties.Name="Copy account URI">
-                            <Path Data="M9,9 H19 V20 H9 Z M5,4 H15 V6 H7 V16 H5 Z" Stroke="{StaticResource AccentSoft}"
-                                  StrokeThickness="1.6" Fill="Transparent" Width="18" Height="18" Stretch="Uniform" />
+                            <Path Data="M9,9 H19 V20 H9 Z M5,4 H15 V6 H7 V16 H5 Z"
+                                  Stroke="{StaticResource AccentSoft}" StrokeThickness="1.6"
+                                  Fill="Transparent" Width="17" Height="17" Stretch="Uniform" />
                         </Button>
-                        <Button Style="{StaticResource IconButton}" Click="ShowAccount"
-                                ToolTip="Edit host / SNI — port stays 443" AutomationProperties.Name="Edit host and SNI">
-                            <Path Data="M4,20 L4,16 L16,4 L20,8 L8,20 Z" Stroke="{StaticResource AccentSoft}"
-                                  StrokeThickness="1.6" Fill="Transparent" Width="18" Height="18" Stretch="Uniform" />
+                        <Button Style="{StaticResource IconButton}" Click="ShowAccount" Margin="8,0,0,0"
+                                ToolTip="Account details" AutomationProperties.Name="Open account">
+                            <Path Data="M12,11 A4,4 0 1,1 12,3 A4,4 0 1,1 12,11 M4,20 C4,16 20,16 20,20"
+                                  Stroke="{StaticResource AccentSoft}" StrokeThickness="1.6"
+                                  Fill="Transparent" Width="17" Height="17" Stretch="Uniform" />
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -293,221 +481,378 @@
 
                 <TabItem Header="SSH Profile">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="36,28">
-                            <Border Style="{StaticResource Card}" AutomationProperties.Name="Local SSH profile">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Local-SSH" FontSize="23" FontWeight="SemiBold"
-                                                   AutomationProperties.Name="Local-SSH" />
-                                        <TextBlock Style="{StaticResource Caption}" Margin="0,7,0,0" FontSize="14">
-                                            <TextBlock.Text>
-                                                <MultiBinding StringFormat="{}{0} : {1}">
-                                                    <Binding Path="HostAddress" Mode="OneWay" />
-                                                    <Binding Path="Port" Mode="OneWay" />
-                                                </MultiBinding>
-                                            </TextBlock.Text>
-                                        </TextBlock>
-                                        <TextBlock Text="0.0.0.0:443" Style="{StaticResource Caption}" Margin="0,5,0,0" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Style="{StaticResource IconButton}" Command="{Binding CopyAccountCommand, Mode=OneWay}"
-                                                ToolTip="Copy / share ssh:// URI" AutomationProperties.Name="Copy profile URI">
-                                            <Path Data="M9,9 H19 V20 H9 Z M5,4 H15 V6 H7 V16 H5 Z"
-                                                  Stroke="{StaticResource AccentSoft}" StrokeThickness="1.6"
-                                                  Fill="Transparent" Width="19" Height="19" Stretch="Uniform" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Click="ShowAccount"
-                                                ToolTip="Edit host / SNI" AutomationProperties.Name="Edit profile">
-                                            <Path Data="M4,20 L4,16 L16,4 L20,8 L8,20 Z"
-                                                  Stroke="{StaticResource AccentSoft}" StrokeThickness="1.6"
-                                                  Fill="Transparent" Width="19" Height="19" Stretch="Uniform" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Click="ResetHost"
-                                                ToolTip="Reset host to 127.0.0.1" AutomationProperties.Name="Reset profile host">
-                                            <Path Data="M18,12 A6,6 0 1,1 16,7 M16,3 V8 H11"
-                                                  Stroke="{StaticResource AccentSoft}" StrokeThickness="1.6"
-                                                  Fill="Transparent" Width="19" Height="19" Stretch="Uniform" />
-                                        </Button>
-                                        <Button Content="Start" Command="{Binding StartCommand, Mode=OneWay}" Style="{StaticResource StartPill}"
-                                                Margin="10,0,0,0" AutomationProperties.Name="Start SSH" />
-                                        <Button Content="Stop" Command="{Binding StopCommand, Mode=OneWay}" Style="{StaticResource StopPill}"
-                                                Margin="10,0,0,0" AutomationProperties.Name="Stop SSH" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
+                        <Grid Margin="34,30,34,34">
+                            <StackPanel MaxWidth="1040" HorizontalAlignment="Center">
 
-                            <TextBlock Text="Raw SSH and TLS/SNI share port 443 · UDP gateway 127.0.0.1:7300"
-                                       Style="{StaticResource Caption}" Margin="4,14,0,0" TextWrapping="Wrap" />
+                                <Border Style="{StaticResource Card}" Padding="28,26"
+                                        AutomationProperties.Name="Local SSH profile">
+                                    <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
 
-                            <Border Margin="0,16,0,0" Padding="16,14">
-                                <Border.Style>
-                                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Error}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding LastError, Mode=OneWay}" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding LastError, Mode=OneWay}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding LastError, Mode=OneWay}" Foreground="{StaticResource Error}"
-                                           TextWrapping="Wrap" />
-                            </Border>
-                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="LOCAL SSH" Style="{StaticResource Eyebrow}" />
+                                            <TextBlock Text="Local-SSH" FontSize="38" FontWeight="SemiBold"
+                                                       Margin="0,6,0,0" AutomationProperties.Name="Local-SSH" />
+                                            <TextBlock Text="Raw SSH and TLS/SNI on the same port."
+                                                       Style="{StaticResource Caption}" FontSize="13.5"
+                                                       Margin="0,8,0,0" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <Border Style="{StaticResource StatusPill}" HorizontalAlignment="Right">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="#4A4A53" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsRunning, Mode=OneWay}" Value="True">
+                                                                        <Setter Property="Fill" Value="{StaticResource Success}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="{Binding Status, Mode=OneWay}" Margin="8,0,0,0"
+                                                               FontSize="12" Foreground="{StaticResource Text}" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                                                <Button Content="Start" Command="{Binding StartCommand, Mode=OneWay}"
+                                                        Style="{StaticResource StartPill}"
+                                                        AutomationProperties.Name="Start SSH" />
+                                                <Button Content="Stop" Command="{Binding StopCommand, Mode=OneWay}"
+                                                        Style="{StaticResource StopPill}"
+                                                        AutomationProperties.Name="Stop SSH" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource Border}" Margin="0,24,0,0" />
+
+                                    <Grid Margin="0,20,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel>
+                                            <TextBlock Text="ENDPOINT" Style="{StaticResource FieldLabel}" />
+                                            <TextBlock Text="0.0.0.0:443" FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="14" Foreground="{StaticResource Text}" />
+                                            <TextBlock Text="All interfaces" Style="{StaticResource Caption}"
+                                                       Margin="0,5,0,0" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="UDP GATEWAY" Style="{StaticResource FieldLabel}" />
+                                            <TextBlock Text="127.0.0.1:7300" FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="14" Foreground="{StaticResource Text}" />
+                                            <TextBlock Text="badvpn PacketProto" Style="{StaticResource Caption}"
+                                                       Margin="0,5,0,0" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="TRANSPORT" Style="{StaticResource FieldLabel}" />
+                                            <TextBlock Text="TLS/SNI + raw SSH" FontSize="14"
+                                                       Foreground="{StaticResource Text}" />
+                                            <TextBlock Text="Password authentication" Style="{StaticResource Caption}"
+                                                       Margin="0,5,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="22,18">
+                                    <StackPanel>
+                                        <TextBlock Text="QUICK COPY" Style="{StaticResource FieldLabel}" />
+                                        <WrapPanel Margin="0,4,0,0">
+                                            <Button Content="Copy account URL" Command="{Binding CopyAccountCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}" Margin="0,0,10,8"
+                                                    AutomationProperties.Name="Copy profile URI" />
+                                            <Button Content="Copy TLS/SNI profile" Command="{Binding CopyTlsProfileCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}" Margin="0,0,10,8"
+                                                    AutomationProperties.Name="Copy TLS SNI profile" />
+                                            <Button Content="Copy UDP details" Command="{Binding CopyUdpGatewayCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}" Margin="0,0,10,8"
+                                                    AutomationProperties.Name="Copy UDP details" />
+                                            <Button Content="Reset host to 127.0.0.1" Click="ResetHost"
+                                                    Style="{StaticResource ActionButton}" Margin="0,0,10,8"
+                                                    AutomationProperties.Name="Reset profile host" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Margin="0,16,0,0" Padding="20,16">
+                                    <Border.Style>
+                                        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                            <Setter Property="Background" Value="#160A0C" />
+                                            <Setter Property="BorderBrush" Value="#4A1A20" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding LastError, Mode=OneWay}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding LastError, Mode=OneWay}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock Text="ACTION NEEDED" Style="{StaticResource Eyebrow}" />
+                                        <TextBlock Text="{Binding LastError, Mode=OneWay}" Foreground="{StaticResource Error}"
+                                                   TextWrapping="Wrap" Margin="0,7,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="CONNECT WITH NETMOD" Style="{StaticResource Eyebrow}" />
+                                        <Grid Margin="0,16,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Margin="0,0,18,0">
+                                                <TextBlock Text="01" FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="12" Foreground="{StaticResource AccentSoft}" />
+                                                <TextBlock Text="Start the server" Style="{StaticResource CardTitle}"
+                                                           Margin="0,7,0,0" />
+                                                <TextBlock Text="Press Start, then copy the account from the Account tab. It stays fixed for this session."
+                                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Margin="18,0,18,0">
+                                                <TextBlock Text="02" FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="12" Foreground="{StaticResource AccentSoft}" />
+                                                <TextBlock Text="Paste into NetMod" Style="{StaticResource CardTitle}"
+                                                           Margin="0,7,0,0" />
+                                                <TextBlock Text="Use the ssh:// URL or the TLS/SNI profile. Host 127.0.0.1 from this device, or the LAN IPv4 from another one."
+                                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2" Margin="18,0,0,0">
+                                                <TextBlock Text="03" FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="12" Foreground="{StaticResource AccentSoft}" />
+                                                <TextBlock Text="Keep UDPGW on" Style="{StaticResource CardTitle}"
+                                                           Margin="0,7,0,0" />
+                                                <TextBlock Text="NetMod resolves DNS through the server, so sites load even when the local VPN owns the system resolver."
+                                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
                     </ScrollViewer>
                 </TabItem>
 
                 <TabItem Header="Account">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="36,28">
-                            <TextBlock Text="Account" Style="{StaticResource SectionTitle}" />
-                            <TextBlock Text="Copy any field. The account URL can be pasted directly into NetMod."
-                                       Style="{StaticResource Caption}" Margin="0,6,0,0" />
+                        <Grid Margin="34,30,34,34">
+                            <StackPanel MaxWidth="1040" HorizontalAlignment="Center">
+                                <TextBlock Text="Account" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Every field is selectable and copyable. The account is fixed for this session."
+                                           Style="{StaticResource Caption}" FontSize="13" Margin="0,7,0,0" />
 
-                            <Border Style="{StaticResource Card}" Margin="0,22,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="ACCOUNT HOST" Style="{StaticResource Caption}" />
-                                    <ComboBox ItemsSource="{Binding HostOptions, Mode=OneWay}"
-                                              SelectedItem="{Binding SelectedHost, Mode=TwoWay}"
-                                              DisplayMemberPath="Display" Background="{StaticResource SurfaceAlt}"
-                                              Foreground="{StaticResource Text}" BorderBrush="{StaticResource Border}"
-                                              Padding="10,8" Margin="0,6,0,16" AutomationProperties.Name="Account host" />
-                                    <TextBlock Text="ACCOUNT URL" Style="{StaticResource Caption}" />
-                                    <TextBox Text="{Binding AccountUrl, Mode=OneWay}" Style="{StaticResource Mono}"
-                                             Margin="0,6,0,12" AutomationProperties.Name="Account URL" />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="Copy URL" Command="{Binding CopyAccountCommand, Mode=OneWay}"
-                                                Style="{StaticResource ActionButton}" AutomationProperties.Name="Copy account URL" />
-                                        <Button Content="Copy all details" Command="{Binding CopyDetailsCommand, Mode=OneWay}"
-                                                Style="{StaticResource ActionButton}" Margin="10,0,0,0"
-                                                AutomationProperties.Name="Copy all details" />
+                                <Border Style="{StaticResource Card}" Margin="0,24,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="ACCOUNT" Style="{StaticResource Eyebrow}" />
+
+                                        <Grid Margin="0,16,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="ACCOUNT HOST" Style="{StaticResource FieldLabel}" />
+                                                <ComboBox ItemsSource="{Binding HostOptions, Mode=OneWay}"
+                                                          SelectedItem="{Binding SelectedHost, Mode=TwoWay}"
+                                                          DisplayMemberPath="Display" Style="{StaticResource DarkCombo}"
+                                                          AutomationProperties.Name="Account host" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="Copy all details"
+                                                    Command="{Binding CopyDetailsCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}" VerticalAlignment="Bottom"
+                                                    Margin="12,0,0,0" AutomationProperties.Name="Copy all details" />
+                                        </Grid>
+
+                                        <TextBlock Text="ACCOUNT URL" Style="{StaticResource FieldLabel}" Margin="0,18,0,6" />
+                                        <TextBox Text="{Binding AccountUrl, Mode=OneWay}" Style="{StaticResource Mono}"
+                                                 AutomationProperties.Name="Account URL" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button Content="Copy URL" Command="{Binding CopyAccountCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}"
+                                                    AutomationProperties.Name="Copy account URL" />
+                                            <TextBlock Text="Paste directly into NetMod as an SSH account."
+                                                       Style="{StaticResource Caption}" VerticalAlignment="Center"
+                                                       Margin="14,0,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
                                     </StackPanel>
-                                </StackPanel>
-                            </Border>
+                                </Border>
 
-                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="NETMOD TLS / SNI PROFILE" Style="{StaticResource Caption}" />
-                                    <TextBox Text="{Binding TlsProfile, Mode=OneWay}" Style="{StaticResource Mono}"
-                                             Margin="0,12,0,12" Height="140" AutomationProperties.Name="TLS SNI profile" />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="Copy TLS/SNI profile" Command="{Binding CopyTlsProfileCommand, Mode=OneWay}"
-                                                Style="{StaticResource ActionButton}"
-                                                AutomationProperties.Name="Copy TLS SNI profile" />
-                                        <Button Content="Copy UDP details" Command="{Binding CopyUdpGatewayCommand, Mode=OneWay}"
-                                                Style="{StaticResource ActionButton}" Margin="10,0,0,0"
-                                                AutomationProperties.Name="Copy UDP details" />
+                                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="CREDENTIALS" Style="{StaticResource Eyebrow}" />
+                                        <Grid Margin="0,16,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <StackPanel Margin="0,0,16,16">
+                                                <TextBlock Text="HOST" Style="{StaticResource FieldLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Text="{Binding HostAddress, Mode=OneWay}" Style="{StaticResource Mono}" />
+                                                    <Button Grid.Column="1" Content="Copy" Command="{Binding CopyHostCommand, Mode=OneWay}"
+                                                            Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                                                            AutomationProperties.Name="Copy host" />
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Margin="16,0,0,16">
+                                                <TextBlock Text="PORT" Style="{StaticResource FieldLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Text="{Binding Port, Mode=OneWay}" Style="{StaticResource Mono}" />
+                                                    <Button Grid.Column="1" Content="Copy" Command="{Binding CopyPortCommand, Mode=OneWay}"
+                                                            Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                                                            AutomationProperties.Name="Copy port" />
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Margin="0,0,16,0">
+                                                <TextBlock Text="USERNAME" Style="{StaticResource FieldLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Text="{Binding UserName, Mode=OneWay}" Style="{StaticResource Mono}" />
+                                                    <Button Grid.Column="1" Content="Copy" Command="{Binding CopyUserCommand, Mode=OneWay}"
+                                                            Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                                                            AutomationProperties.Name="Copy username" />
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Margin="16,0,0,0">
+                                                <TextBlock Text="PASSWORD" Style="{StaticResource FieldLabel}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Text="{Binding Password, Mode=OneWay}" Style="{StaticResource Mono}" />
+                                                    <Button Grid.Column="1" Content="Copy" Command="{Binding CopyPasswordCommand, Mode=OneWay}"
+                                                            Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                                                            AutomationProperties.Name="Copy password" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
                                     </StackPanel>
-                                </StackPanel>
-                            </Border>
+                                </Border>
 
-                            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="100" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Host" Style="{StaticResource Caption}"
-                                               VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding HostAddress, Mode=OneWay}"
-                                             Style="{StaticResource Mono}" Margin="0,4" />
-                                    <Button Grid.Row="0" Grid.Column="2" Content="Copy" Command="{Binding CopyHostCommand, Mode=OneWay}"
-                                            Style="{StaticResource ActionButton}" Margin="8,4,0,4"
-                                            AutomationProperties.Name="Copy host" />
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Port" Style="{StaticResource Caption}"
-                                               VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Port, Mode=OneWay}"
-                                             Style="{StaticResource Mono}" Margin="0,4" />
-                                    <Button Grid.Row="1" Grid.Column="2" Content="Copy" Command="{Binding CopyPortCommand, Mode=OneWay}"
-                                            Style="{StaticResource ActionButton}" Margin="8,4,0,4"
-                                            AutomationProperties.Name="Copy port" />
-
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Username" Style="{StaticResource Caption}"
-                                               VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding UserName, Mode=OneWay}"
-                                             Style="{StaticResource Mono}" Margin="0,4" />
-                                    <Button Grid.Row="2" Grid.Column="2" Content="Copy" Command="{Binding CopyUserCommand, Mode=OneWay}"
-                                            Style="{StaticResource ActionButton}" Margin="8,4,0,4"
-                                            AutomationProperties.Name="Copy username" />
-
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Password" Style="{StaticResource Caption}"
-                                               VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Password, Mode=OneWay}"
-                                             Style="{StaticResource Mono}" Margin="0,4" />
-                                    <Button Grid.Row="3" Grid.Column="2" Content="Copy" Command="{Binding CopyPasswordCommand, Mode=OneWay}"
-                                            Style="{StaticResource ActionButton}" Margin="8,4,0,4"
-                                            AutomationProperties.Name="Copy password" />
-                                </Grid>
-                            </Border>
-                        </StackPanel>
+                                <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="NETMOD TLS / SNI PROFILE" Style="{StaticResource Eyebrow}" />
+                                        <TextBox Text="{Binding TlsProfile, Mode=OneWay}" Style="{StaticResource Mono}"
+                                                 Margin="0,14,0,14" Height="150"
+                                                 AutomationProperties.Name="TLS SNI profile" />
+                                        <WrapPanel>
+                                            <Button Content="Copy TLS/SNI profile" Command="{Binding CopyTlsProfileCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}" Margin="0,0,10,0"
+                                                    AutomationProperties.Name="Copy TLS SNI profile" />
+                                            <Button Content="Copy UDP details" Command="{Binding CopyUdpGatewayCommand, Mode=OneWay}"
+                                                    Style="{StaticResource ActionButton}"
+                                                    AutomationProperties.Name="Copy UDP details" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
                     </ScrollViewer>
                 </TabItem>
 
                 <TabItem Header="Logs">
-                    <Grid Margin="36,28">
+                    <Grid Margin="34,30,34,34">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <TextBlock Text="Logs" Style="{StaticResource SectionTitle}" />
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,16">
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,18">
                             <Button Content="Copy logs" Command="{Binding CopyLogsCommand, Mode=OneWay}"
                                     Style="{StaticResource ActionButton}" AutomationProperties.Name="Copy logs" />
                             <TextBlock Text="{Binding LogDirectory, Mode=OneWay}" Style="{StaticResource Caption}"
                                        VerticalAlignment="Center" Margin="14,0,0,0" TextWrapping="Wrap" />
                         </StackPanel>
-                        <ListBox Grid.Row="2" ItemsSource="{Binding Logs, Mode=OneWay}" Background="{StaticResource SurfaceAlt}"
-                                 Foreground="{StaticResource Text}" BorderBrush="{StaticResource Border}" BorderThickness="1">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="6,5" Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Timestamp, StringFormat='HH:mm:ss', Mode=OneWay}"
-                                                   Foreground="{StaticResource Muted}" FontFamily="Consolas"
-                                                   FontSize="12" Width="70" />
-                                        <TextBlock Text="{Binding Severity, Mode=OneWay}" Width="64" FontSize="12">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource Muted}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Severity, Mode=OneWay}" Value="Info">
-                                                            <Setter Property="Foreground" Value="{StaticResource AccentSoft}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Severity, Mode=OneWay}" Value="Warning">
-                                                            <Setter Property="Foreground" Value="{StaticResource Warning}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Severity, Mode=OneWay}" Value="Error">
-                                                            <Setter Property="Foreground" Value="{StaticResource Error}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Message, Mode=OneWay}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Detail, Mode=OneWay}" Foreground="{StaticResource Muted}"
-                                                       FontSize="12" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="0" Background="#08080A">
+                            <ListBox ItemsSource="{Binding Logs, Mode=OneWay}" Background="Transparent"
+                                     BorderThickness="0" Foreground="{StaticResource Text}"
+                                     ItemContainerStyle="{StaticResource LogItem}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="66" />
+                                                <ColumnDefinition Width="62" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Timestamp, StringFormat='HH:mm:ss', Mode=OneWay}"
+                                                       Foreground="{StaticResource Muted}" FontFamily="Cascadia Mono, Consolas"
+                                                       FontSize="11.5" VerticalAlignment="Top" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Severity, Mode=OneWay}"
+                                                       FontSize="11.5" VerticalAlignment="Top">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Severity, Mode=OneWay}" Value="Info">
+                                                                <Setter Property="Foreground" Value="{StaticResource AccentSoft}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Severity, Mode=OneWay}" Value="Warning">
+                                                                <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Severity, Mode=OneWay}" Value="Error">
+                                                                <Setter Property="Foreground" Value="{StaticResource Error}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="{Binding Message, Mode=OneWay}" TextWrapping="Wrap"
+                                                           FontSize="12.5" />
+                                                <TextBlock Text="{Binding Detail, Mode=OneWay}"
+                                                           Foreground="{StaticResource Muted}" FontSize="11.5"
+                                                           TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
                     </Grid>
                 </TabItem>
             </TabControl>

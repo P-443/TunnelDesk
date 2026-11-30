@@ -39,7 +39,14 @@ TunnelDesk مش SOCKS server أصلاً. ما توصلش Browser أو NetMod ع�
 
 ## مفيش نت رغم إن SSH شغال
 
-غالباً NetMod بيطلب `direct-tcpip` على `127.0.0.1:7300` ومفيش UDP gateway. راجع اللوج: لو لقيت `UDP gateway listening on 127.0.0.1:7300` يبقى البوابة شغالة. لو لقيت `UDP gateway could not bind` فالبورت 7300 مشغول؛ اوقف البرنامج التاني واعمل Restart. لو لقيت `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway` و`UDP gateway connection opened.` يبقى التوجيه والبروتوكول تمام والمشكلة في إعداد NetMod: فعّل UDPGW وخلي الـ host `127.0.0.1`. من v1.0.4 فصل NetMod المفاجئ بيتسجّل كـ Debug مش كخطأ؛ لو لقيت `UDP gateway session error.` يبقى فيه مشكلة بروتوكول حقيقية محتاج مراجعتها.
+من v1.0.5 السيرفر بيحل أسماء المواقع بنفسه (DNS client داخلي) وبيثبّت كل اتصال خارجي على كارت الشبكة الحقيقي باستخدام `IP_UNICAST_IF` + source address، عشان NetMod VPN ما يسحبش ترافيك السيرفر ويرجّعه لنفس الـ `443`. راجع اللوج:
+
+- `DNS <host> -> <ip> via <server>`: الحل نجح من السيرفر مباشرة.
+- `Bound outbound connect ... failed; using the automatic route`: الكارت المختار مش قادر يفتح الاتصال؛ راجع كابل/واي فاي أو الـ DNS.
+- `direct-tcpip <host>:<port> connected as <ip:port> from <local>`: القناة اتفتحت فعلًا على الإنترنت.
+- `direct-tcpip <host>:<port> failed`: الوجهة رفضت أو الاسم مش موجود؛ ده مش مشكلة SSH.
+
+لو NetMod بيطلب `direct-tcpip` على `127.0.0.1:7300` ومفيش UDP gateway: راجع `UDP gateway listening on 127.0.0.1:7300`. لو لقيت `UDP gateway could not bind` فالبورت 7300 مشغول؛ اوقف البرنامج التاني واعمل Restart. لو لقيت `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway` و`UDP gateway connection opened.` يبقى التوجيه والبروتوكول تمام والمشكلة في إعداد NetMod: فعّل UDPGW وخلي الـ host `127.0.0.1`. فصل NetMod المفاجئ بيتسجّل كـ Debug مش كخطأ؛ لو لقيت `UDP gateway session error.` يبقى فيه مشكلة بروتوكول حقيقية محتاج مراجعتها.
 
 ## TLS/SNI مش متصل
 

@@ -21,7 +21,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     private readonly Dispatcher _dispatcher;
     private readonly AppLogService _logs;
     private readonly TunnelServer _server = new();
-    private readonly DispatcherTimer _telemetryTimer;
     private TunnelCredential _credential = CredentialGenerator.Create();
     private AccountHost _selectedHost;
     private bool _isRunning;
@@ -54,13 +53,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
             () => CopyTextAsync(TlsProfile, "Copied NetMod TLS/SNI profile."));
         CopyUdpGatewayCommand = new AsyncRelayCommand(
             () => CopyTextAsync(UdpGatewayInfo, "Copied UDP gateway details."));
-
-        _telemetryTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
-        {
-            Interval = TimeSpan.FromSeconds(1)
-        };
-        _telemetryTimer.Tick += (_, _) => RaiseTelemetry();
-        _telemetryTimer.Start();
 
         AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info,
             "Ready. Native SSH2 server on 0.0.0.0:443 with password auth, direct-tcpip and tcpip-forward."));
@@ -120,17 +112,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     public string LastError { get => _lastError; private set { _lastError = value; OnChanged(); } }
     public string LogDirectory => _logs.LogDirectory;
 
-    public string UdpGatewayStatus
-    {
-        get
-        {
-            var snapshot = _server.GetSnapshot();
-            return snapshot.UdpGatewayActive
-                ? $"Running on 127.0.0.1:{snapshot.UdpGatewayPort} · ↑{snapshot.UdpPacketsUp} ↓{snapshot.UdpPacketsDown}"
-                : $"Stopped · starts with SSH on 127.0.0.1:{UdpGatewayService.DefaultPort}";
-        }
-    }
-
     public string UdpGatewayInfo
     {
         get
@@ -140,17 +121,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
             return $"UDP gateway: 127.0.0.1:{port}{Environment.NewLine}" +
                    $"Protocol: badvpn PacketProto over SSH direct-tcpip{Environment.NewLine}" +
                    $"State: {(snapshot.UdpGatewayActive ? "Running" : "Stopped")}{Environment.NewLine}" +
-                   $"Packets up: {snapshot.UdpPacketsUp}{Environment.NewLine}" +
-                   $"Packets down: {snapshot.UdpPacketsDown}";
-        }
-    }
-
-    public string TransportInfo
-    {
-        get
-        {
-            var snapshot = _server.GetSnapshot();
-            return $"Raw SSH + TLS/SNI on {EndpointLabel} · TLS sessions: {snapshot.TlsSessions}";
+                   "DNS: resolved by the server on the physical interface";
         }
     }
 
@@ -163,24 +134,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         $"UDPGW port: {UdpGatewayService.DefaultPort}{Environment.NewLine}" +
         $"Username: {UserName}{Environment.NewLine}Password: {Password}";
 
-    public string EndpointNote =>
-        "Listening on all interfaces. Use 127.0.0.1 from this device, or any LAN IPv4 of this device from another device.";
-
-    public string Instructions =>
-        "Paste the account URL into NetMod for raw SSH, or copy the TLS/SNI profile. " +
-        "The server auto-detects both on port 443. Enable UDPGW 7300 for DNS, UDP and games. " +
-        "The account is fixed for this session — copy it after Start.";
-
     public string SessionSummary =>
         $"Protocol: SSH (raw + TLS/SNI auto-detect){Environment.NewLine}" +
         $"Host: {HostAddress}{Environment.NewLine}Port: {Port}{Environment.NewLine}" +
         $"Username: {UserName}{Environment.NewLine}Password: {Password}{Environment.NewLine}" +
         $"Raw account: {AccountUrl}{Environment.NewLine}{Environment.NewLine}" +
         $"{TlsProfile}{Environment.NewLine}{Environment.NewLine}{UdpGatewayInfo}";
-
-    public int ActiveTunnels => _server.GetSnapshot().ActiveTunnelCount;
-    public long BytesSent => _server.GetSnapshot().BytesSent;
-    public long BytesReceived => _server.GetSnapshot().BytesReceived;
 
     public async Task StartAsync()
     {
@@ -265,7 +224,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         await _server.StopAsync();
         IsRunning = false;
         Status = "Stopped";
-        RaiseTelemetry();
     }
 
     public async Task ShutdownAsync() => await StopAsync();
@@ -289,17 +247,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         Logs.Insert(0, entry);
         while (Logs.Count > 300) Logs.RemoveAt(Logs.Count - 1);
         _logs.Write(entry);
-        RaiseTelemetry();
-    }
-
-    private void RaiseTelemetry()
-    {
-        OnChanged(nameof(ActiveTunnels));
-        OnChanged(nameof(BytesSent));
-        OnChanged(nameof(BytesReceived));
-        OnChanged(nameof(UdpGatewayStatus));
-        OnChanged(nameof(UdpGatewayInfo));
-        OnChanged(nameof(TransportInfo));
     }
 
     private void RefreshCommands()
@@ -313,7 +260,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
 
     public async ValueTask DisposeAsync()
     {
-        _telemetryTimer.Stop();
         await _server.DisposeAsync();
     }
 }

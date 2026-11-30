@@ -24,8 +24,25 @@ public sealed class LoopGuard
     public async Task<LoopGuardDecision> CheckAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         IPAddress[] addresses;
-        if (IPAddress.TryParse(host, out IPAddress? parsed)) addresses = [parsed];
-        else addresses = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+        if (IPAddress.TryParse(host, out IPAddress? parsed))
+        {
+            addresses = [parsed];
+        }
+        else
+        {
+            try
+            {
+                addresses = await Dns.GetHostAddressesAsync(host, cancellationToken)
+                    .WaitAsync(TimeSpan.FromSeconds(2), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception)
+            {
+                // A hostname that cannot be resolved right now cannot be one of our listeners.
+                return LoopGuardDecision.Allow();
+            }
+        }
 
         var listeners = _listeners().ToArray();
         foreach (var listener in listeners.Where(l => l.Port == port))

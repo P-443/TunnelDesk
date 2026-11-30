@@ -6,9 +6,9 @@ $Portable = Join-Path $Root 'artifacts/portable'
 $Package = Join-Path $Root 'artifacts/package'
 $Installer = Join-Path $Root 'artifacts/installer'
 New-Item -ItemType Directory -Force -Path $Portable,$Package,$Installer | Out-Null
-dotnet publish "$Root/src/TunnelDesk.App/TunnelDesk.App.csproj" -c $Configuration -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableWindowsTargeting=true --no-restore -o $Portable
-Compress-Archive -Force -Path (Join-Path $Portable 'TunnelDesk.exe') -DestinationPath (Join-Path $Package 'TunnelDesk-portable-win-x64.zip')
 $env:TUNNELDESK_VERSION = $Version
+dotnet publish "$Root/src/TunnelDesk.App/TunnelDesk.App.csproj" -c $Configuration -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableWindowsTargeting=true -p:TUNNELDESK_VERSION=$Version --no-restore -o $Portable
+Compress-Archive -Force -Path (Join-Path $Portable 'TunnelDesk.exe') -DestinationPath (Join-Path $Package 'TunnelDesk-portable-win-x64.zip')
 $env:TUNNELDESK_PUBLISH_DIR = $Portable
 $env:TUNNELDESK_INSTALLER_DIR = $Installer
 $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue

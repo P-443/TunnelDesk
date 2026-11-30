@@ -35,6 +35,8 @@ public sealed class TunnelServer : IAsyncDisposable
     private TunnelServerOptions? _options;
     private UdpGatewayService? _udpGateway;
     private OutboundInterface _outbound = OutboundRouting.Detect();
+    private DnsResolver? _dnsResolver;
+    private OutboundConnector? _outboundConnector;
     private int _tlsSessions;
     private string? _lastError;
 
@@ -62,6 +64,15 @@ public sealed class TunnelServer : IAsyncDisposable
         var hostKey = new Rsa.KeyPair();
         hostKey.ImportParameters(rawKey.ExportParameters(includePrivateParameters: true));
 
+        _outbound = OutboundRouting.Detect();
+        string dnsServer = string.IsNullOrWhiteSpace(options.DnsServer)
+            ? _outbound.DnsServer
+            : options.DnsServer!;
+        _dnsResolver = new DnsResolver(
+            [dnsServer], _outbound, entry => LogReceived?.Invoke(this, entry));
+        _outboundConnector = new OutboundConnector(
+            _outbound, _dnsResolver, entry => LogReceived?.Invoke(this, entry));
+
         var config = BuildConfiguration();
         var credentials = new SshServerCredentials([hostKey]);
 
@@ -76,10 +87,10 @@ public sealed class TunnelServer : IAsyncDisposable
         _listeners.Clear();
         _listeners.Add((IPEndPoint)listener.LocalEndpoint);
 
-        _outbound = OutboundRouting.Detect();
         Log(TunnelLogSeverity.Info,
-            $"Outbound interface: {_outbound.Description}; DNS {_outbound.DnsServer}; sockets use Any:0.");
-        StartUdpGateway(options, cts.Token);
+            $"Outbound interface: {_outbound.Description}; DNS {dnsServer}; outbound TCP is bound to " +
+            (string.IsNullOrEmpty(_outbound.IPv4) ? "the automatic route." : $"{_outbound.IPv4}."));
+        StartUdpGateway(options, dnsServer, cts.Token);
 
         _acceptLoop = Task.Run(() => AcceptLoopAsync(config, credentials, cts.Token), CancellationToken.None);
 
@@ -96,14 +107,18 @@ public sealed class TunnelServer : IAsyncDisposable
 
         var loopGuard = new LoopGuard(() => _listeners, entry => LogReceived?.Invoke(this, entry));
         config.AddService(typeof(GuardedPortForwardingService),
-            new PortForwardingGuardConfig(loopGuard, _metrics, entry => LogReceived?.Invoke(this, entry)));
+            new PortForwardingGuardConfig(
+                loopGuard, _metrics, entry => LogReceived?.Invoke(this, entry), _outboundConnector));
         return config;
     }
 
-    private void StartUdpGateway(TunnelServerOptions options, CancellationToken cancellationToken)
+    private void StartUdpGateway(TunnelServerOptions options, string dnsServer, CancellationToken cancellationToken)
     {
-        var gateway = new UdpGatewayService(options.UdpGatewayPort, _outbound.DnsServer,
-            entry => LogReceived?.Invoke(this, entry));
+        var gateway = new UdpGatewayService(
+            options.UdpGatewayPort,
+            dnsServer,
+            entry => LogReceived?.Invoke(this, entry),
+            _outbound);
         try
         {
             gateway.StartAsync(cancellationToken).GetAwaiter().GetResult();
@@ -327,6 +342,8 @@ public sealed class TunnelServer : IAsyncDisposable
         _listener = null;
         _acceptLoop = null;
         _listeners.Clear();
+        _dnsResolver = null;
+        _outboundConnector = null;
         Log(TunnelLogSeverity.Info, "TunnelDesk SSH2 server stopped.");
     }
 

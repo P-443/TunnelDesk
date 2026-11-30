@@ -2,7 +2,7 @@
 
 تطبيق WPF مستقل على Windows يشغّل SSH2 server أصلي (RFC 4253) من داخل عملية TunnelDesk. مفيش OpenSSH أو PuTTY أو Python wrapper، ومفيش تبعية وقت تشغيل خارجية: مكتبات `Microsoft.DevTunnels.Ssh` و`Microsoft.DevTunnels.Ssh.Tcp` مدمجة جوه الـ single-file publish.
 
-السيرفر ثابت على `0.0.0.0:443` عشان NetMod يقدر يتصل من نفس الجهاز عبر `127.0.0.1` ومن جهاز تاني عبر أي IPv4 للجهاز. الواجهة على طراز NetMod بالدارك مود، وفيها Start/Stop، اختيار الـ host في رابط الحساب، أزرار نسخ لكل البيانات، عدّادات للـ tunnels والبايتات، ولوج في `%LOCALAPPDATA%\TunnelDesk\Logs`.
+السيرفر ثابت على `0.0.0.0:443` عشان NetMod يقدر يتصل من نفس الجهاز عبر `127.0.0.1` ومن جهاز تاني عبر أي IPv4 للجهاز. الواجهة دارك مود أسود قوي، وفيها Start/Stop، اختيار الـ host في رابط الحساب، أزرار نسخ لكل البيانات، ودليل ربط NetMod، ولوج في `%LOCALAPPDATA%\TunnelDesk\Logs`.
 
 ```text
 ssh://uXXXX_XXXX:pXXXXXX@<HOST>:443/#Local-SSH
@@ -24,10 +24,12 @@ dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -r win-x64 --
 - Password auth بمقارنة ثابتة الزمن (fixed-time)، والحساب ثابت طول الجلسة (ما يتغيّرش فجأة عند Start).
 - `direct-tcpip` و`tcpip-forward` عبر `GuardedPortForwardingService`.
 - `443` بيقبل Raw SSH وTLS/SNI بالكشف التلقائي، بشهادة self-signed مولّدة باسم الـ SNI المطلوب.
-- UDP gateway مدمج على `127.0.0.1:7300` ببروتوكول badvpn PacketProto، مع DNS override وتوجيه صادر تلقائي على الواجهة الفعّالة.
+- UDP gateway مدمج على `127.0.0.1:7300` ببروتوكول badvpn PacketProto، مع DNS override وتوجيه صادر مثبّت على كارت الشبكة الحقيقي.
+- DNS client داخلي للسيرفر، فحل أسماء المواقع ما بيعتمدش على resolver الـ VPN المحلي.
+- تثبيت TCP وUDP على الواجهة الفعلية بـ `IP_UNICAST_IF` + source address، عشان ترافيك السيرفر ما يرجعش لنفسه.
 - LoopGuard يرفض أي forwarding يرجع لنفس listener بتاع TunnelDesk أو للـ UDP gateway.
 - Host key ثابت محفوظ بصلاحيات مستخدم Windows الحالي فقط.
-- معالجة EOF، partial reads، وعدّ بايتات بعد نجاح الكتابة.
+- معالجة EOF وpartial reads، وعدّ بايتات داخلي للّوج بدون widgets في الواجهة.
 - كشف صاحب البورت 443 وإيقافه بعد تأكيد المستخدم، مع حماية عمليات Windows الحرجة.
 
 ## الحدود

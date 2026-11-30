@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using TunnelDesk.App.Services;
 using TunnelDesk.App.ViewModels;
 
@@ -8,6 +10,9 @@ namespace TunnelDesk.App;
 
 public partial class MainWindow : Window
 {
+    private const int ImmersiveDarkMode = 20;
+    private const int ImmersiveDarkModeLegacy = 19;
+
     private readonly MainWindowViewModel _viewModel;
 
     public MainWindow(AppLogService logs)
@@ -15,6 +20,18 @@ public partial class MainWindow : Window
         InitializeComponent();
         _viewModel = new MainWindowViewModel(Dispatcher, logs);
         DataContext = _viewModel;
+        UpdateNav();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        IntPtr handle = new WindowInteropHelper(this).Handle;
+        int enabled = 1;
+        if (DwmSetWindowAttribute(handle, ImmersiveDarkMode, ref enabled, sizeof(int)) != 0)
+        {
+            DwmSetWindowAttribute(handle, ImmersiveDarkModeLegacy, ref enabled, sizeof(int));
+        }
     }
 
     protected override async void OnClosing(CancelEventArgs e)
@@ -46,5 +63,17 @@ public partial class MainWindow : Window
             2 => "Logs",
             _ => "SSH Profile"
         };
+        UpdateNav();
     }
+
+    private void UpdateNav()
+    {
+        if (NavProfile is null || NavAccount is null || NavLogs is null) return;
+        NavProfile.Tag = MainTabs.SelectedIndex == 0 ? "active" : null;
+        NavAccount.Tag = MainTabs.SelectedIndex == 1 ? "active" : null;
+        NavLogs.Tag = MainTabs.SelectedIndex == 2 ? "active" : null;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 }

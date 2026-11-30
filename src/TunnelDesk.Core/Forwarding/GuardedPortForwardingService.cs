@@ -14,10 +14,12 @@ namespace TunnelDesk.Core.Forwarding;
 public sealed record PortForwardingGuardConfig(
     LoopGuard LoopGuard,
     TunnelMetrics Metrics,
-    Action<TunnelLogEntry>? Log = null);
+    Action<TunnelLogEntry>? Log = null,
+    OutboundConnector? Connector = null);
 
 /// <summary>
-/// Standard SSH port forwarding with a self-loop guard and byte counters.
+/// Standard SSH port forwarding with a self-loop guard, interface-bound outbound connects
+/// and byte counters.
 /// </summary>
 [ServiceActivation(SessionRequest = "tcpip-forward")]
 [ServiceActivation(SessionRequest = "cancel-tcpip-forward")]
@@ -39,35 +41,147 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         SshChannelOpeningEventArgs request,
         CancellationToken cancellation)
     {
-        if (request.Request.ChannelType == DirectTcpIp)
+        if (request.Request.ChannelType != DirectTcpIp)
         {
-            var forward = request.Request.ConvertTo<PortForwardChannelOpenMessage>();
-            int port = (int)forward.Port;
-            string target = $"{forward.Host}:{port}";
-            if (port == UdpGatewayService.DefaultPort && IsLoopbackHost(forward.Host))
-            {
-                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Info,
-                    $"direct-tcpip to {target} routed to the embedded UDP gateway."));
-            }
-            else
-            {
-                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
-                    $"direct-tcpip to {target} via automatic outbound interface."));
-            }
-
-            var decision = await _config.LoopGuard
-                .CheckAsync(forward.Host, (int)forward.Port, cancellation)
-                .ConfigureAwait(false);
-            if (!decision.Allowed)
-            {
-                request.FailureReason = SshChannelOpenFailureReason.AdministrativelyProhibited;
-                request.FailureDescription = decision.Reason;
-                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Warning, decision.Reason));
-                return;
-            }
+            await base.OnChannelOpeningAsync(request, cancellation).ConfigureAwait(false);
+            return;
         }
 
-        await base.OnChannelOpeningAsync(request, cancellation).ConfigureAwait(false);
+        var forward = request.Request.ConvertTo<PortForwardChannelOpenMessage>();
+        int port = (int)forward.Port;
+        string host = forward.Host;
+        string target = $"{host}:{port}";
+        bool loopback = IsLoopbackHost(host);
+
+        if (port == UdpGatewayService.DefaultPort && loopback)
+        {
+            _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Info,
+                $"direct-tcpip to {target} routed to the embedded UDP gateway."));
+        }
+        else
+        {
+            _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
+                $"direct-tcpip to {target} requested."));
+        }
+
+        var decision = await _config.LoopGuard
+            .CheckAsync(host, port, cancellation)
+            .ConfigureAwait(false);
+        if (!decision.Allowed)
+        {
+            request.FailureReason = SshChannelOpenFailureReason.AdministrativelyProhibited;
+            request.FailureDescription = decision.Reason;
+            _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Warning, decision.Reason));
+            return;
+        }
+
+        // Loopback targets (including the embedded UDP gateway) keep the library's local
+        // connect path. Everything else is dialed by TunnelDesk so DNS and the local
+        // interface stay independent of any VPN client running on this machine.
+        if (loopback || _config.Connector is null || !request.IsRemoteRequest)
+        {
+            await base.OnChannelOpeningAsync(request, cancellation).ConfigureAwait(false);
+            return;
+        }
+
+        var channelStream = new SshStream(request.Channel);
+        try
+        {
+            OutboundConnection connection = await _config.Connector
+                .ConnectAsync(host, port, cancellation)
+                .ConfigureAwait(false);
+
+            _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Info,
+                $"direct-tcpip {target} connected as {connection.RemoteEndPoint} " +
+                $"from {connection.LocalEndPoint}."));
+            _ = PumpAsync(channelStream, connection, target);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            channelStream.Dispose();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            channelStream.Dispose();
+            request.FailureReason = SshChannelOpenFailureReason.ConnectFailed;
+            request.FailureDescription = ex.Message;
+            _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Warning,
+                $"direct-tcpip {target} failed.", ex.Message));
+        }
+    }
+
+    private async Task PumpAsync(
+        SshStream channelStream,
+        OutboundConnection connection,
+        string target)
+    {
+        using (connection)
+        using (_config.Metrics.TrackTunnel())
+        using (var cts = new CancellationTokenSource())
+        {
+            NetworkStream tcp = connection.Client.GetStream();
+            long sent = 0;
+            long received = 0;
+
+            Task up = CopyAsync(channelStream, tcp, count =>
+            {
+                sent += count;
+                _config.Metrics.AddSent(count);
+            }, cts.Token);
+
+            Task down = CopyAsync(tcp, channelStream, count =>
+            {
+                received += count;
+                _config.Metrics.AddReceived(count);
+            }, cts.Token);
+
+            try
+            {
+                await Task.WhenAny(up, down).ConfigureAwait(false);
+                cts.Cancel();
+                await Task.WhenAll(up, down).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
+                    $"direct-tcpip {target} ended.", ex.Message));
+            }
+            finally
+            {
+                channelStream.Dispose();
+                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
+                    $"direct-tcpip {target} closed; up={sent} down={received}."));
+            }
+        }
+    }
+
+    private static async Task CopyAsync(
+        Stream source, Stream destination, Action<long> record, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[32 * 1024];
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            int read;
+            try
+            {
+                read = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) when (IsStreamClosed(ex)) { return; }
+
+            if (read == 0) return;
+
+            try
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) when (IsStreamClosed(ex)) { return; }
+
+            record(read);
+        }
     }
 
     private static bool IsLoopbackHost(string host)
@@ -80,6 +194,9 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         var lease = _config.Metrics.TrackTunnel();
         e.TransformTask = Task.FromResult<Stream?>(new MeteredStream(e.Stream, _config.Metrics, lease, _config.Log));
     }
+
+    private static bool IsStreamClosed(Exception ex)
+        => ex is ObjectDisposedException or IOException or SocketException or SshConnectionException;
 
     private sealed class MeteredStream : Stream
     {
@@ -120,12 +237,8 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         public override async ValueTask WriteAsync(
             ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            try
-            {
-                await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
-                _metrics.AddSent(buffer.Length);
-            }
-            catch (Exception ex) when (IsStreamClosed(ex)) { }
+            await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            _metrics.AddSent(buffer.Length);
         }
 
         public override async Task<int> ReadAsync(
@@ -143,12 +256,8 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         public override async Task WriteAsync(
             byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            try
-            {
-                await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
-                _metrics.AddSent(count);
-            }
-            catch (Exception ex) when (IsStreamClosed(ex)) { }
+            await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+            _metrics.AddSent(count);
         }
 
         public override void Flush()
@@ -173,20 +282,15 @@ public sealed class GuardedPortForwardingService : PortForwardingService
             }
             catch (Exception ex) when (IsStreamClosed(ex)) { return 0; }
         }
+
         public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
         public override void SetLength(long value) => _inner.SetLength(value);
+
         public override void Write(byte[] buffer, int offset, int count)
         {
-            try
-            {
-                _inner.Write(buffer, offset, count);
-                _metrics.AddSent(count);
-            }
-            catch (Exception ex) when (IsStreamClosed(ex)) { }
+            _inner.Write(buffer, offset, count);
+            _metrics.AddSent(count);
         }
-
-        private static bool IsStreamClosed(Exception ex)
-            => ex is ObjectDisposedException or IOException or SocketException;
 
         protected override void Dispose(bool disposing)
         {

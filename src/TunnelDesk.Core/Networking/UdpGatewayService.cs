@@ -37,6 +37,7 @@ public sealed class UdpGatewayService : IAsyncDisposable
     private readonly int _port;
     private readonly string _dnsServer;
     private readonly IPEndPoint _dnsEndPoint;
+    private readonly OutboundInterface? _outbound;
     private readonly Action<TunnelLogEntry>? _log;
     private readonly ConcurrentDictionary<Session, byte> _sessions = new();
     private TcpListener? _listener;
@@ -48,7 +49,10 @@ public sealed class UdpGatewayService : IAsyncDisposable
     private long _errors;
 
     public UdpGatewayService(
-        int port = DefaultPort, string? dnsServer = null, Action<TunnelLogEntry>? log = null)
+        int port = DefaultPort,
+        string? dnsServer = null,
+        Action<TunnelLogEntry>? log = null,
+        OutboundInterface? outbound = null)
     {
         _port = port;
         _dnsServer = string.IsNullOrWhiteSpace(dnsServer)
@@ -56,6 +60,7 @@ public sealed class UdpGatewayService : IAsyncDisposable
             : dnsServer!;
         _dnsEndPoint = ParseDnsEndPoint(_dnsServer);
         _log = log;
+        _outbound = outbound;
     }
 
     public int BoundPort { get; private set; }
@@ -86,7 +91,8 @@ public sealed class UdpGatewayService : IAsyncDisposable
         _cts = cts;
 
         Log(TunnelLogSeverity.Info,
-            $"UDP gateway listening on {BindAddress}:{BoundPort}; DNS {_dnsServer}; outbound interface automatic.");
+            $"UDP gateway listening on {BindAddress}:{BoundPort}; DNS {_dnsServer}; " +
+            $"outbound interface {_outbound?.Description ?? "automatic"}.");
         _ = Task.Run(() => AcceptLoopAsync(listener, cts.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
@@ -417,8 +423,7 @@ public sealed class UdpGatewayService : IAsyncDisposable
                     Socket.SendBufferSize = 1024 * 1024;
                 }
                 catch (SocketException) { }
-                Socket.Bind(new IPEndPoint(
-                    SendTo.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0));
+                Socket.Bind(LocalEndPoint());
                 _ = Task.Run(ReceiveLoop, CancellationToken.None);
                 return true;
             }
@@ -427,6 +432,23 @@ public sealed class UdpGatewayService : IAsyncDisposable
                 owner.Log(TunnelLogSeverity.Warning, "UDP gateway could not open a socket.", ex.Message);
                 return false;
             }
+        }
+
+        private IPEndPoint LocalEndPoint()
+        {
+            bool loopback = IPAddress.IsLoopback(SendTo.Address);
+            if (!loopback && owner._outbound is not null)
+            {
+                SocketEgress.Pin(Socket, owner._outbound.InterfaceIndex);
+                IPAddress? local = owner._outbound.LocalAddress;
+                if (local is not null && local.AddressFamily == SendTo.AddressFamily)
+                {
+                    return new IPEndPoint(local, 0);
+                }
+            }
+
+            return new IPEndPoint(
+                SendTo.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
         }
 
         public void Touch() => Interlocked.Exchange(ref _lastActivity, Environment.TickCount64);
