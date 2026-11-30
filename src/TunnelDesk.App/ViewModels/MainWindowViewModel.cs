@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
@@ -9,12 +10,11 @@ using TunnelDesk.App.Infrastructure;
 using TunnelDesk.App.Services;
 using TunnelDesk.Core.Logging;
 using TunnelDesk.Core.Models;
+using TunnelDesk.Core.Networking;
 using TunnelDesk.Core.Protocol;
 using TunnelDesk.Core.Security;
 
 namespace TunnelDesk.App.ViewModels;
-
-public sealed record BindOption(string Display, string Address);
 
 public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
@@ -23,8 +23,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     private readonly TunnelServer _server = new();
     private readonly DispatcherTimer _telemetryTimer;
     private TunnelCredential _credential = CredentialGenerator.Create();
-    private BindOption _selectedBindOption;
-    private int _port = 2222;
+    private AccountHost _selectedHost;
     private bool _isRunning;
     private string _status = "Stopped";
     private string _lastError = string.Empty;
@@ -33,8 +32,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     {
         _dispatcher = dispatcher;
         _logs = logs;
-        BindOptions = BuildBindOptions();
-        _selectedBindOption = BindOptions[0];
+        HostOptions = new ObservableCollection<AccountHost>(AccountHosts.List());
+        _selectedHost = HostOptions[0];
 
         _server.LogReceived += (_, entry) =>
         {
@@ -44,9 +43,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
 
         StartCommand = new AsyncRelayCommand(StartAsync, () => !IsRunning);
         StopCommand = new AsyncRelayCommand(StopAsync, () => IsRunning);
-        CopyAccountCommand = new AsyncRelayCommand(CopyAccountAsync);
-        CopyUserCommand = new AsyncRelayCommand(CopyTextAsync(UserName));
-        CopyPasswordCommand = new AsyncRelayCommand(CopyTextAsync(Password));
+        CopyAccountCommand = new AsyncRelayCommand(() => CopyTextAsync(AccountUrl, "Copied account URL."));
+        CopyUserCommand = new AsyncRelayCommand(() => CopyTextAsync(UserName, "Copied username."));
+        CopyPasswordCommand = new AsyncRelayCommand(() => CopyTextAsync(Password, "Copied password."));
+        CopyHostCommand = new AsyncRelayCommand(() => CopyTextAsync(HostAddress, "Copied host."));
+        CopyPortCommand = new AsyncRelayCommand(() => CopyTextAsync(Port.ToString(), "Copied port."));
+        CopyDetailsCommand = new AsyncRelayCommand(() => CopyTextAsync(SessionSummary, "Copied session details."));
+        CopyLogsCommand = new AsyncRelayCommand(CopyLogsAsync);
 
         _telemetryTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
@@ -56,7 +59,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         _telemetryTimer.Start();
 
         AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info,
-            "Ready. Native SSH2 server with password auth, direct-tcpip and tcpip-forward."));
+            "Ready. Native SSH2 server on 0.0.0.0:443 with password auth, direct-tcpip and tcpip-forward."));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -66,8 +69,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     public AsyncRelayCommand CopyAccountCommand { get; }
     public AsyncRelayCommand CopyUserCommand { get; }
     public AsyncRelayCommand CopyPasswordCommand { get; }
+    public AsyncRelayCommand CopyHostCommand { get; }
+    public AsyncRelayCommand CopyPortCommand { get; }
+    public AsyncRelayCommand CopyDetailsCommand { get; }
+    public AsyncRelayCommand CopyLogsCommand { get; }
     public ObservableCollection<TunnelLogEntry> Logs { get; } = [];
-    public ObservableCollection<BindOption> BindOptions { get; }
+    public ObservableCollection<AccountHost> HostOptions { get; }
 
     public bool IsRunning
     {
@@ -76,83 +83,74 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         {
             _isRunning = value;
             OnChanged();
-            OnChanged(nameof(CanEdit));
             RefreshCommands();
         }
     }
 
-    public bool CanEdit => !IsRunning;
     public string Status { get => _status; private set { _status = value; OnChanged(); } }
     public string UserName => _credential.UserName;
     public string Password => _credential.Password;
-    public string BindAddress => SelectedBindOption.Address;
-    public string AccountUrl => _credential.AccountUrl(BindAddress, Port);
+    public string BindAddress => TunnelEndpoint.BindAddress;
+    public int Port => TunnelEndpoint.Port;
+    public string HostAddress => _selectedHost.Address;
+    public string AccountUrl => _credential.AccountUrl(HostAddress, Port);
+    public string EndpointLabel => $"{TunnelEndpoint.BindAddress}:{Port}";
 
-    public BindOption SelectedBindOption
+    public AccountHost SelectedHost
     {
-        get => _selectedBindOption;
+        get => _selectedHost;
         set
         {
-            if (value is null || ReferenceEquals(_selectedBindOption, value)) return;
-            _selectedBindOption = value;
+            if (value is null || ReferenceEquals(_selectedHost, value)) return;
+            _selectedHost = value;
             OnChanged();
-            OnChanged(nameof(BindAddress));
+            OnChanged(nameof(HostAddress));
             OnChanged(nameof(AccountUrl));
-            OnChanged(nameof(FirewallWarning));
-        }
-    }
-
-    public int Port
-    {
-        get => _port;
-        set
-        {
-            _port = value;
-            OnChanged();
-            OnChanged(nameof(AccountUrl));
+            OnChanged(nameof(SessionSummary));
         }
     }
 
     public string LastError { get => _lastError; private set { _lastError = value; OnChanged(); } }
     public string LogDirectory => _logs.LogDirectory;
 
+    public string EndpointNote =>
+        "Listening on all interfaces. Use 127.0.0.1 from this device, or any LAN IPv4 of this device from another device.";
+
     public string Instructions =>
-        "Paste the account URL into NetMod. Protocol: SSH. Server: native SSH2 (RFC 4253). " +
-        "Auth: password. Forwarding: direct-tcpip + tcpip-forward. No SOCKS proxy port is exposed.";
+        "Paste the account URL into NetMod. Protocol: SSH. Auth: password. " +
+        "Forwarding: direct-tcpip + tcpip-forward. No separate proxy port is exposed.";
+
+    public string SessionSummary =>
+        $"Protocol: SSH{Environment.NewLine}Host: {HostAddress}{Environment.NewLine}Port: {Port}{Environment.NewLine}" +
+        $"Username: {UserName}{Environment.NewLine}Password: {Password}{Environment.NewLine}Account: {AccountUrl}";
 
     public int ActiveTunnels => _server.GetSnapshot().ActiveTunnelCount;
     public long BytesSent => _server.GetSnapshot().BytesSent;
     public long BytesReceived => _server.GetSnapshot().BytesReceived;
 
-    public string FirewallWarning => BindAddress == "127.0.0.1"
-        ? "Loopback mode accepts same-machine clients only."
-        : "This address is reachable from your network. Open Windows Firewall only for trusted networks.";
-
     public async Task StartAsync()
     {
         try
         {
-            if (Port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(Port), "Port must be 1-65535.");
+            if (!await ReservePortAsync()) return;
 
             _credential = CredentialGenerator.Create();
             OnChanged(nameof(UserName));
             OnChanged(nameof(Password));
             OnChanged(nameof(AccountUrl));
+            OnChanged(nameof(SessionSummary));
 
             var options = new TunnelServerOptions
             {
-                BindAddress = BindAddress,
-                Port = Port,
+                BindAddress = TunnelEndpoint.BindAddress,
+                Port = TunnelEndpoint.Port,
                 UserName = UserName,
                 Password = Password
             };
 
             await _server.StartAsync(options);
-            var endpoint = _server.ListenerEndpoints.FirstOrDefault();
-            if (endpoint is not null) Port = endpoint.Port;
-
             IsRunning = true;
-            Status = $"Running on {BindAddress}:{Port}";
+            Status = $"Running on {EndpointLabel}";
             LastError = string.Empty;
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, Status));
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, "Account: " + AccountUrl));
@@ -160,8 +158,56 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         catch (Exception ex)
         {
             LastError = ex.Message;
+            Status = "Start failed";
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Error, "Start failed.", ex.Message));
         }
+    }
+
+    private async Task<bool> ReservePortAsync()
+    {
+        var owner = WindowsPortOwner.Find(Port);
+        if (owner is null) return true;
+
+        string detail = string.IsNullOrWhiteSpace(owner.Path) ? string.Empty : $"\nPath: {owner.Path}";
+        var answer = MessageBox.Show(
+            $"Port {Port} is in use by {owner.ProcessName} (PID {owner.ProcessId}).{detail}\n\n" +
+            "TunnelDesk will stop that process and take port 443. No other port will be used.\n\nContinue?",
+            "Port 443 is in use", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+        {
+            string message = $"Start cancelled: port {Port} is used by {owner.ProcessName} (PID {owner.ProcessId}).";
+            LastError = message;
+            Status = "Port busy";
+            AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Warning, message));
+            return false;
+        }
+
+        var release = PortReleaser.Release(owner);
+        AddLog(TunnelLogEntry.Create(release.Released ? TunnelLogSeverity.Warning : TunnelLogSeverity.Error,
+            release.Message));
+        if (!release.Released)
+        {
+            LastError = release.Message;
+            Status = "Port busy";
+            return false;
+        }
+
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                var probe = new TcpListener(IPAddress.Any, Port);
+                probe.Start();
+                probe.Stop();
+                return true;
+            }
+            catch (SocketException)
+            {
+                await Task.Delay(150);
+            }
+        }
+
+        throw new IOException($"Port {Port} is still busy after stopping {owner.ProcessName}.");
     }
 
     public async Task StopAsync()
@@ -174,19 +220,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
 
     public async Task ShutdownAsync() => await StopAsync();
 
-    private Task CopyAccountAsync()
+    private Task CopyTextAsync(string value, string message)
     {
-        Clipboard.SetText(AccountUrl);
-        AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, "Copied SSH account URL."));
+        Clipboard.SetText(value);
+        AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, message));
         return Task.CompletedTask;
     }
 
-    private Func<Task> CopyTextAsync(string value) => () =>
+    private Task CopyLogsAsync()
     {
-        Clipboard.SetText(value);
-        AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, "Copied credential field."));
-        return Task.CompletedTask;
-    };
+        string text = string.Join(Environment.NewLine, Logs.Select(entry =>
+            $"[{entry.Timestamp:u}] {entry.Severity}: {entry.Message} {entry.Detail}"));
+        return CopyTextAsync(text, "Copied logs.");
+    }
 
     private void AddLog(TunnelLogEntry entry)
     {
@@ -207,32 +253,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     {
         StartCommand.RaiseCanExecuteChanged();
         StopCommand.RaiseCanExecuteChanged();
-    }
-
-    private static ObservableCollection<BindOption> BuildBindOptions()
-    {
-        var options = new ObservableCollection<BindOption>
-        {
-            new("Loopback — 127.0.0.1 (same machine only)", "127.0.0.1"),
-            new("All interfaces — 0.0.0.0", "0.0.0.0")
-        };
-
-        try
-        {
-            foreach (var address in Dns.GetHostAddresses(Dns.GetHostName())
-                         .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
-                         .Distinct()
-                         .OrderBy(a => a.ToString()))
-            {
-                options.Add(new BindOption($"LAN IPv4 — {address}", address.ToString()));
-            }
-        }
-        catch (SocketException)
-        {
-            // LAN addresses are optional; loopback and 0.0.0.0 remain available.
-        }
-
-        return options;
     }
 
     private void OnChanged([CallerMemberName] string? propertyName = null)
