@@ -11,6 +11,7 @@ using Microsoft.DevTunnels.Ssh.Tcp;
 using TunnelDesk.Core.Forwarding;
 using TunnelDesk.Core.Logging;
 using TunnelDesk.Core.Models;
+using TunnelDesk.Core.Networking;
 using TunnelDesk.Core.Protocol;
 using TunnelDesk.Core.Security;
 
@@ -26,6 +27,9 @@ public sealed class TestHarness
         var scenarios = new (string Name, Func<Task> Run)[]
         {
             ("secure credentials and account URL", SecureCredentialsAsync),
+            ("fixed SSH endpoint on port 443", FixedEndpointAsync),
+            ("account hosts include loopback and LAN IPv4", AccountHostsAsync),
+            ("port owner resolution and guarded release", PortOwnerAsync),
             ("persistent host key", PersistentHostKeyAsync),
             ("real listener start/stop", StartStopCancellationAsync),
             ("self-loop rejection", SelfLoopRejectionAsync),
@@ -354,6 +358,77 @@ public sealed class TestHarness
         Directory.CreateDirectory(dir);
         TempDirs.Add(dir);
         return dir;
+    }
+
+    private static Task FixedEndpointAsync()
+    {
+        Require(TunnelEndpoint.Port == 443, "SSH endpoint must be fixed to port 443");
+        Require(TunnelEndpoint.BindAddress == "0.0.0.0", "SSH endpoint must listen on all interfaces");
+        var credential = CredentialGenerator.Create();
+        Require(credential.AccountUrl("127.0.0.1", TunnelEndpoint.Port).EndsWith(":443/#Local-SSH", StringComparison.Ordinal),
+            "account URL must use the fixed port");
+        return Task.CompletedTask;
+    }
+
+    private static Task AccountHostsAsync()
+    {
+        var hosts = AccountHosts.List();
+        Require(hosts.Any(h => h.Address == "127.0.0.1"), "loopback host must be offered");
+        Require(hosts.All(h => h.Address != "0.0.0.0"), "wildcard address must not be offered as an account host");
+        Require(hosts.All(h => h.Family == AddressFamily.InterNetwork), "account hosts must be IPv4");
+        Require(hosts.Select(h => h.Address).Distinct().Count() == hosts.Count, "account hosts must be unique");
+        return Task.CompletedTask;
+    }
+
+    private static async Task PortOwnerAsync()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var owner = WindowsPortOwner.Find(port);
+        Require(owner is not null && owner.ProcessId == Environment.ProcessId,
+            "the test listener owner must resolve to this process");
+
+        var blocked = PortReleaser.Release(owner!);
+        Require(!blocked.Released && blocked.Message.Contains("protected", StringComparison.OrdinalIgnoreCase),
+            "releasing the current process must be refused");
+
+        listener.Stop();
+        int childPort = ReserveFreePort();
+        var start = new ProcessStartInfo("powershell.exe",
+            $"-NoProfile -Command \"$l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,{childPort}); $l.Start(); Start-Sleep -Seconds 20\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start test listener process.");
+        try
+        {
+            PortOwner? childOwner = null;
+            for (int attempt = 0; attempt < 50 && childOwner is null; attempt++)
+            {
+                var candidate = WindowsPortOwner.Find(childPort);
+                if (candidate?.ProcessId == child.Id) childOwner = candidate;
+                else await Task.Delay(100);
+            }
+
+            Require(childOwner is not null, "child listener owner must resolve");
+            var released = PortReleaser.Release(childOwner!);
+            Require(released.Released, released.Message);
+            Require(child.WaitForExit(5000), "port owner process must stop");
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill(entireProcessTree: true);
+        }
+    }
+
+    private static int ReserveFreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static void Require(bool condition, string message)

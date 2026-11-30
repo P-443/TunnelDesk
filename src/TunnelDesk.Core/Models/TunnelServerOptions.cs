@@ -1,3 +1,5 @@
+using TunnelDesk.Core.Networking;
+
 namespace TunnelDesk.Core.Models;
 
 public enum TunnelBindMode
@@ -8,9 +10,9 @@ public enum TunnelBindMode
 
 public sealed record TunnelServerOptions
 {
-    public TunnelBindMode BindMode { get; init; } = TunnelBindMode.Loopback;
-    public string BindAddress { get; init; } = "127.0.0.1";
-    public int Port { get; init; } = 0;
+    public TunnelBindMode BindMode { get; init; } = TunnelBindMode.AllInterfaces;
+    public string BindAddress { get; init; } = TunnelEndpoint.BindAddress;
+    public int Port { get; init; } = TunnelEndpoint.Port;
     public string HostKeyPath { get; init; } = HostKeyStoreDefaults.DefaultHostKeyPath;
     public string UserName { get; init; } = "tunneldesk";
     public string Password { get; init; } = string.Empty;
