@@ -1,8 +1,11 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.Security;
+using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Microsoft.DevTunnels.Ssh;
 using Microsoft.DevTunnels.Ssh.Algorithms;
@@ -38,6 +41,13 @@ public sealed class TestHarness
             ("direct-tcpip loopback echo preserves hello", DirectTcpipEchoAsync),
             ("tcpip-forward create/cancel lifecycle", RemoteForwardLifecycleAsync),
             ("partial reads and clean EOF", PartialReadsAndEofAsync),
+            ("TLS/SNI handshake with a matching certificate", TlsSniHandshakeAsync),
+            ("UDP gateway badvpn frame round-trip", UdpGatewayFrameAsync),
+            ("UDP gateway DNS override", UdpGatewayDnsOverrideAsync),
+            ("UDP gateway rejects loopback tunnel targets", UdpGatewayRejectsLoopTargetsAsync),
+            ("direct-tcpip reaches the embedded UDP gateway", DirectTcpipToGatewayAsync),
+            ("credential stays stable across restart", CredentialStabilityAsync),
+            ("automatic outbound interface detection", OutboundDetectionAsync),
         };
 
         try
@@ -233,6 +243,230 @@ public sealed class TestHarness
         Require(!logs.Any(l => l.Severity == TunnelLogSeverity.Error), "normal EOF is not an error");
     }
 
+    private async Task TlsSniHandshakeAsync()
+    {
+        await using var server = new TunnelServer();
+        var logs = new List<TunnelLogEntry>();
+        server.LogReceived += (_, e) => logs.Add(e);
+        var credential = CredentialGenerator.Create();
+        await server.StartAsync(NewOptions(credential, port: 30022));
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, 30022);
+        await using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: true);
+
+        await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = "edu.example.test",
+            EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            RemoteCertificateValidationCallback = (_, _, _, _) => true
+        });
+
+        var certificate = ssl.RemoteCertificate as X509Certificate2;
+        Require(certificate is not null, "server presented a certificate");
+        Require(certificate!.GetNameInfo(X509NameType.SimpleName, false) == "edu.example.test",
+            "certificate CN matches the requested SNI");
+        Require(certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>()
+                    .Any(e => e.EnumerateDnsNames().Contains("edu.example.test")),
+            "certificate SAN matches the requested SNI");
+        Require(logs.Any(l => l.Message.Contains("SNI", StringComparison.OrdinalIgnoreCase)),
+            "SNI host is logged");
+
+        byte[] banner = Encoding.ASCII.GetBytes("SSH-2.0-TunnelDeskTest\r\n");
+        await ssl.WriteAsync(banner);
+        await ssl.FlushAsync();
+
+        using var response = new MemoryStream();
+        byte[] buffer = new byte[256];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!Encoding.ASCII.GetString(response.ToArray()).Contains("SSH-2.0-", StringComparison.Ordinal))
+        {
+            int read = await ssl.ReadAsync(buffer, cts.Token);
+            if (read == 0) break;
+            response.Write(buffer, 0, read);
+        }
+        Require(Encoding.ASCII.GetString(response.ToArray()).Contains("SSH-2.0-", StringComparison.Ordinal),
+            "SSH banner is served over TLS");
+    }
+
+    private async Task UdpGatewayFrameAsync()
+    {
+        await using var echo = new UdpEchoServer();
+        echo.Start();
+
+        await using var gateway = new UdpGatewayService(port: 0, dnsServer: "1.1.1.1");
+        await gateway.StartAsync();
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, gateway.BoundPort);
+        await using var stream = client.GetStream();
+
+        byte[] keepAlive = [0x03, 0x00, 0x01, 0x00, 0x01];
+        await stream.WriteAsync(keepAlive);
+
+        const int conId = 0x1234;
+        byte[] payload = Encoding.ASCII.GetBytes("udp-ping");
+        byte[] frame = BuildUdpFrame(0, conId, IPAddress.Loopback, echo.Port, payload);
+        await stream.WriteAsync(frame);
+        await stream.FlushAsync();
+
+        byte[] reply = await ReadUdpReplyAsync(stream);
+        int replyConId = (reply[1] << 8) | reply[2];
+        Require(replyConId == conId, "reply carries the same connection id");
+        string text = Encoding.ASCII.GetString(reply, 9, reply.Length - 9);
+        Require(text == "udp-ping", $"UDP payload round-trip returned '{text}'");
+        Require(gateway.Stats.PacketsUp >= 1 && gateway.Stats.PacketsDown >= 1,
+            "UDP packet counters increment");
+    }
+
+    private async Task UdpGatewayDnsOverrideAsync()
+    {
+        await using var dns = new UdpEchoServer();
+        dns.Start();
+
+        await using var gateway = new UdpGatewayService(
+            port: 0, dnsServer: $"127.0.0.1:{dns.Port}");
+        await gateway.StartAsync();
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, gateway.BoundPort);
+        await using var stream = client.GetStream();
+
+        const byte flagDns = 4;
+        const int conId = 0x4321;
+        byte[] request = BuildUdpFrame(flagDns, conId, IPAddress.Parse("192.168.1.1"), 53,
+            Encoding.ASCII.GetBytes("dns-query"));
+        await stream.WriteAsync(request);
+        await stream.FlushAsync();
+
+        byte[] reply = await ReadUdpReplyAsync(stream);
+        Require((reply[0] & flagDns) == 0, "DNS flag is not echoed back");
+        Require(Encoding.ASCII.GetString(reply, 9, reply.Length - 9) == "dns-query",
+            "DNS override payload reached the configured DNS server");
+        Require(reply.Length >= 9 + 4 + 2, "reply keeps the original DNS endpoint");
+        int reportedPort = (reply[7] << 8) | reply[8];
+        Require(reportedPort == 53, "reply reports the original DNS port");
+    }
+
+    private async Task UdpGatewayRejectsLoopTargetsAsync()
+    {
+        var logs = new List<TunnelLogEntry>();
+        await using var gateway = new UdpGatewayService(port: 0, dnsServer: "1.1.1.1");
+        gateway.LogReceived += (_, entry) => logs.Add(entry);
+        await gateway.StartAsync();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, gateway.BoundPort);
+        await using var stream = client.GetStream();
+
+        foreach (int port in new[] { TunnelEndpoint.Port, UdpGatewayService.DefaultPort })
+        {
+            byte[] frame = BuildUdpFrame(0, 0x0055, IPAddress.Loopback, port,
+                Encoding.ASCII.GetBytes("loop"));
+            await stream.WriteAsync(frame);
+        }
+        await stream.FlushAsync();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        int read = 0;
+        byte[] buffer = new byte[16];
+        try { read = await stream.ReadAsync(buffer, cts.Token); }
+        catch (OperationCanceledException) { }
+        Require(read == 0, "no reply is sent for loopback tunnel targets");
+        Require(logs.Count(l => l.Message.Contains("rejected a loopback target",
+                    StringComparison.OrdinalIgnoreCase)) >= 2,
+            "both loopback targets are logged");
+    }
+
+    private async Task DirectTcpipToGatewayAsync()
+    {
+        await using var server = new TunnelServer();
+        var credential = CredentialGenerator.Create();
+        var snapshot = await server.StartAsync(NewOptions(credential, port: 31022));
+        Require(snapshot.UdpGatewayActive && snapshot.UdpGatewayPort > 0,
+            "UDP gateway starts with the SSH server");
+
+        await using var client = await ConnectClientAsync(server, credential);
+        await using var stream = await client.Session.StreamToRemotePortAsync(
+            "127.0.0.1", snapshot.UdpGatewayPort);
+        byte[] keepAlive = [0x03, 0x00, 0x07, 0x00, 0x01];
+        await stream.WriteAsync(keepAlive);
+        await stream.FlushAsync();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (server.GetSnapshot().UdpGatewayActive && !cts.IsCancellationRequested)
+        {
+            var udp = server.GetSnapshot();
+            if (udp.UdpGatewayPort == snapshot.UdpGatewayPort) break;
+            await Task.Delay(50, cts.Token);
+        }
+        Require(server.GetSnapshot().UdpGatewayActive, "gateway stayed up through direct-tcpip");
+    }
+
+    private async Task CredentialStabilityAsync()
+    {
+        var credential = CredentialGenerator.Create();
+        await using var server = new TunnelServer();
+        await server.StartAsync(NewOptions(credential, port: 32022));
+        await using (var first = await ConnectClientAsync(server, credential))
+        {
+            Require(first.Session.IsConnected, "first start accepted the credential");
+        }
+        await server.StopAsync();
+        await server.StartAsync(NewOptions(credential, port: 32022));
+        await using var second = await ConnectClientAsync(server, credential);
+        Require(second.Session.IsConnected, "restart accepted the same credential");
+    }
+
+    private static Task OutboundDetectionAsync()
+    {
+        var outbound = OutboundRouting.Detect();
+        Require(!string.IsNullOrWhiteSpace(outbound.Name), "an outbound interface is reported");
+        Require(!string.IsNullOrWhiteSpace(outbound.DnsServer), "a DNS server is reported");
+        return Task.CompletedTask;
+    }
+
+    private static byte[] BuildUdpFrame(
+        byte flags, int conId, IPAddress address, int port, byte[] payload)
+    {
+        int addressLength = address.AddressFamily == AddressFamily.InterNetworkV6 ? 16 : 4;
+        int total = 3 + addressLength + 2 + payload.Length;
+        byte[] frame = new byte[2 + total];
+        frame[0] = (byte)(total & 0xFF);
+        frame[1] = (byte)(total >> 8);
+        frame[2] = flags;
+        frame[3] = (byte)(conId >> 8);
+        frame[4] = (byte)(conId & 0xFF);
+        byte[] ip = address.GetAddressBytes();
+        Array.Copy(ip, 0, frame, 5, ip.Length);
+        int portOffset = 5 + ip.Length;
+        frame[portOffset] = (byte)(port >> 8);
+        frame[portOffset + 1] = (byte)(port & 0xFF);
+        Array.Copy(payload, 0, frame, portOffset + 2, payload.Length);
+        return frame;
+    }
+
+    private static async Task<byte[]> ReadUdpReplyAsync(Stream stream)
+    {
+        byte[] header = new byte[2];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Require(await ReadExactAsync(stream, header, cts.Token), "gateway sent a reply frame");
+        int length = header[0] | (header[1] << 8);
+        byte[] reply = new byte[length];
+        Require(await ReadExactAsync(stream, reply, cts.Token), "full reply frame received");
+        return reply;
+    }
+
+    private static async Task<bool> ReadExactAsync(Stream stream, byte[] buffer, CancellationToken token)
+    {
+        int offset = 0;
+        while (offset < buffer.Length)
+        {
+            int read = await stream.ReadAsync(buffer.AsMemory(offset), token);
+            if (read == 0) return false;
+            offset += read;
+        }
+        return true;
+    }
+
     private static async Task<TestClient> ConnectClientAsync(
         TunnelServer server, TunnelCredential credential, string? passwordOverride = null)
     {
@@ -349,7 +583,8 @@ public sealed class TestHarness
         Port = port,
         UserName = credential.UserName,
         Password = credential.Password,
-        HostKeyPath = Path.Combine(NewTempDir(), "hostkey.pem")
+        HostKeyPath = Path.Combine(NewTempDir(), "hostkey.pem"),
+        UdpGatewayPort = 0
     };
 
     private static string NewTempDir()
@@ -434,6 +669,45 @@ public sealed class TestHarness
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private sealed class UdpEchoServer : IAsyncDisposable
+    {
+        private readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        private readonly CancellationTokenSource _cts = new();
+
+        public int Port { get; private set; }
+
+        public void Start()
+        {
+            _socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            Port = ((IPEndPoint)_socket.LocalEndPoint!).Port;
+            _ = Task.Run(Loop, CancellationToken.None);
+        }
+
+        private void Loop()
+        {
+            byte[] buffer = new byte[65536];
+            EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    int read = _socket.ReceiveFrom(buffer, ref from);
+                    _socket.SendTo(buffer.AsSpan(0, read), SocketFlags.None, from);
+                }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _cts.Cancel();
+            try { _socket.Close(); } catch (SocketException) { }
+            _cts.Dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class TestClient : IAsyncDisposable

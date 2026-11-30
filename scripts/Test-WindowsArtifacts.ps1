@@ -29,6 +29,26 @@ function Assert-Ui([System.Diagnostics.Process]$Process) {
   foreach ($nav in @('Dashboard', 'Account', 'Logs')) {
     if ($names -notcontains $nav) { throw "Navigation item '$nav' is missing." }
   }
+  foreach ($required in @('UDP GATEWAY / TRANSPORT', 'Copy UDP gateway details')) {
+    if ($names -notcontains $required) { throw "Dashboard control '$required' is missing." }
+  }
+
+  $accountCondition = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, 'Account')
+  $accountItem = $automationRoot.FindFirst(
+    [System.Windows.Automation.TreeScope]::Descendants, $accountCondition)
+  if (-not $accountItem) { throw "Navigation item 'Account' cannot be selected." }
+  $accountItem.GetCurrentPattern(
+    [System.Windows.Automation.SelectionItemPattern]::Pattern).Select() | Out-Null
+  Start-Sleep -Milliseconds 300
+
+  $all = $automationRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition)
+  $names = @()
+  foreach ($element in $all) { $names += $element.Current.Name }
+  foreach ($required in @('TLS SNI profile', 'Copy TLS SNI profile', 'Copy UDP details')) {
+    if ($names -notcontains $required) { throw "Account control '$required' is missing." }
+  }
 
 }
 
