@@ -25,28 +25,34 @@ function Assert-Ui([System.Diagnostics.Process]$Process) {
     [System.Windows.Automation.Condition]::TrueCondition)
   $names = @()
   foreach ($element in $all) { $names += $element.Current.Name }
-  if ($names -notcontains '0.0.0.0:443') { throw 'Dashboard does not show the fixed 0.0.0.0:443 endpoint.' }
-  foreach ($nav in @('Dashboard', 'Account', 'Logs')) {
+  if ($names -notcontains '0.0.0.0:443') { throw 'Profile view does not show the fixed 0.0.0.0:443 endpoint.' }
+  foreach ($nav in @('SSH Profile', 'Account', 'Logs')) {
     if ($names -notcontains $nav) { throw "Navigation item '$nav' is missing." }
   }
-  foreach ($required in @('UDP GATEWAY / TRANSPORT', 'Copy UDP gateway details')) {
-    if ($names -notcontains $required) { throw "Dashboard control '$required' is missing." }
+  foreach ($required in @('Local-SSH', 'Start SSH', 'Copy profile URI', 'Reset profile host')) {
+    if ($names -notcontains $required) { throw "Profile control '$required' is missing." }
   }
 
   $accountCondition = New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::NameProperty, 'Account')
-  $accountItem = $automationRoot.FindFirst(
-    [System.Windows.Automation.TreeScope]::Descendants, $accountCondition)
-  if (-not $accountItem) { throw "Navigation item 'Account' cannot be selected." }
-  $accountItem.GetCurrentPattern(
-    [System.Windows.Automation.SelectionItemPattern]::Pattern).Select() | Out-Null
+  $accountSelected = $false
+  foreach ($candidate in $automationRoot.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants, $accountCondition)) {
+    try {
+      $candidate.GetCurrentPattern(
+        [System.Windows.Automation.SelectionItemPattern]::Pattern).Select() | Out-Null
+      $accountSelected = $true
+      break
+    } catch { }
+  }
+  if (-not $accountSelected) { throw "Account tab cannot be selected." }
   Start-Sleep -Milliseconds 300
 
   $all = $automationRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,
     [System.Windows.Automation.Condition]::TrueCondition)
   $names = @()
   foreach ($element in $all) { $names += $element.Current.Name }
-  foreach ($required in @('TLS SNI profile', 'Copy TLS SNI profile', 'Copy UDP details')) {
+  foreach ($required in @('Account URL', 'TLS SNI profile', 'Copy TLS SNI profile', 'Copy UDP details')) {
     if ($names -notcontains $required) { throw "Account control '$required' is missing." }
   }
 
