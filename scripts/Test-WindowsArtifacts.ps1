@@ -12,21 +12,34 @@ if (-not $isWindows) { throw 'Windows artifact smoke test must run on Windows.' 
 $logPath = Join-Path $env:LOCALAPPDATA 'TunnelDesk/Logs/runtime.log'
 
 function Assert-Started([string]$Exe) {
-  $baseline = if (Test-Path $logPath) { (Get-Item $logPath).LastWriteTimeUtc } else { [DateTime]::MinValue }
+  $baselineLength = if (Test-Path $logPath) { (Get-Item $logPath).Length } else { 0 }
   $p = Start-Process -FilePath $Exe -PassThru
   try {
     $deadline = (Get-Date).AddSeconds(30)
     do {
       Start-Sleep -Milliseconds 500
       $p.Refresh()
-      $visible = $p.MainWindowHandle -ne 0 -and $p.MainWindowTitle -match 'TunnelDesk'
-      $logged = (Test-Path $logPath) -and
-        (Get-Item $logPath).LastWriteTimeUtc -ge $baseline -and
-        ((Get-Content $logPath -Raw) -match 'Main window shown')
-    } while (-not $visible -and -not $logged -and (Get-Date) -lt $deadline)
+      $visible = -not $p.HasExited -and $p.MainWindowHandle -ne 0 -and $p.MainWindowTitle -match 'TunnelDesk'
 
+      $logged = $false
+      if ((Test-Path $logPath) -and (Get-Item $logPath).Length -gt $baselineLength) {
+        $stream = [System.IO.File]::Open($logPath, 'Open', 'Read', 'ReadWrite')
+        try {
+          $stream.Seek($baselineLength, 'Begin') | Out-Null
+          $reader = New-Object System.IO.StreamReader($stream)
+          try { $logged = $reader.ReadToEnd() -match 'Main window shown' }
+          finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+      }
+    } while (-not $visible -and -not $logged -and -not $p.HasExited -and (Get-Date) -lt $deadline)
+
+    if ($p.HasExited -and -not $visible -and -not $logged) {
+      throw "TunnelDesk exited with code $($p.ExitCode): $Exe"
+    }
     if (-not $visible -and -not $logged) { throw "TunnelDesk did not start: $Exe" }
-  } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  } finally {
+    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  }
 }
 
 Assert-Started $PortableExe
