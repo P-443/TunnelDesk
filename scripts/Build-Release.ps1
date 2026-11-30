@@ -18,7 +18,7 @@ if (-not $iscc) { throw 'Inno Setup compiler is required (pinned by CI) but was 
 $sumsPath = Join-Path $Package 'SHA256SUMS.txt'
 $sumsTemp = "$sumsPath.tmp"
 Get-ChildItem $Portable,$Package,$Installer -File |
-    Where-Object { $_.Name -notin @('SHA256SUMS.txt', 'SHA256SUMS.txt.tmp') } |
+    Where-Object { $_.Extension -ne '.pdb' -and $_.Name -notin @('SHA256SUMS.txt', 'SHA256SUMS.txt.tmp') } |
     Get-FileHash -Algorithm SHA256 |
     ForEach-Object { "$($_.Hash.ToLowerInvariant())  $($_.Path | Split-Path -Leaf)" } |
     Set-Content $sumsTemp
