@@ -16,6 +16,7 @@ public sealed record TunnelServerOptions
     public string HostKeyPath { get; init; } = HostKeyStoreDefaults.DefaultHostKeyPath;
     public string UserName { get; init; } = "tunneldesk";
     public string Password { get; init; } = string.Empty;
+    public int UdpGatewayPort { get; init; } = UdpGatewayService.DefaultPort;
 }
 
 public static class HostKeyStoreDefaults

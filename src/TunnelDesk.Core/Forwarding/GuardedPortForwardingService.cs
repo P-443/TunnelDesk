@@ -5,6 +5,7 @@ using Microsoft.DevTunnels.Ssh.Services;
 using Microsoft.DevTunnels.Ssh.Tcp;
 using Microsoft.DevTunnels.Ssh.Tcp.Events;
 using TunnelDesk.Core.Logging;
+using TunnelDesk.Core.Networking;
 
 namespace TunnelDesk.Core.Forwarding;
 
@@ -39,6 +40,19 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         if (request.Request.ChannelType == DirectTcpIp)
         {
             var forward = request.Request.ConvertTo<PortForwardChannelOpenMessage>();
+            int port = (int)forward.Port;
+            string target = $"{forward.Host}:{port}";
+            if (port == UdpGatewayService.DefaultPort && IsLoopbackHost(forward.Host))
+            {
+                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Info,
+                    $"direct-tcpip to {target} routed to the embedded UDP gateway."));
+            }
+            else
+            {
+                _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
+                    $"direct-tcpip to {target} via automatic outbound interface."));
+            }
+
             var decision = await _config.LoopGuard
                 .CheckAsync(forward.Host, (int)forward.Port, cancellation)
                 .ConfigureAwait(false);
@@ -53,6 +67,11 @@ public sealed class GuardedPortForwardingService : PortForwardingService
 
         await base.OnChannelOpeningAsync(request, cancellation).ConfigureAwait(false);
     }
+
+    private static bool IsLoopbackHost(string host)
+        => host.Equals("127.0.0.1", StringComparison.Ordinal) ||
+           host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+           host.Equals("::1", StringComparison.Ordinal);
 
     private void OnForwardedPortConnecting(object? sender, ForwardedPortConnectingEventArgs e)
     {

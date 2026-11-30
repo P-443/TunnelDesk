@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.Security;
+using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +13,7 @@ using Microsoft.DevTunnels.Ssh.Messages;
 using TunnelDesk.Core.Forwarding;
 using TunnelDesk.Core.Logging;
 using TunnelDesk.Core.Models;
+using TunnelDesk.Core.Networking;
 using TunnelDesk.Core.Security;
 
 namespace TunnelDesk.Core.Protocol;
@@ -29,6 +32,9 @@ public sealed class TunnelServer : IAsyncDisposable
     private Task? _acceptLoop;
     private CancellationTokenSource? _cts;
     private TunnelServerOptions? _options;
+    private UdpGatewayService? _udpGateway;
+    private OutboundInterface _outbound = OutboundRouting.Detect();
+    private int _tlsSessions;
     private string? _lastError;
 
     public TunnelServer()
@@ -68,10 +74,16 @@ public sealed class TunnelServer : IAsyncDisposable
         _lastError = null;
         _listeners.Clear();
         _listeners.Add((IPEndPoint)listener.LocalEndpoint);
+
+        _outbound = OutboundRouting.Detect();
+        Log(TunnelLogSeverity.Info,
+            $"Outbound interface: {_outbound.Description}; DNS {_outbound.DnsServer}; sockets use Any:0.");
+        StartUdpGateway(options, cts.Token);
+
         _acceptLoop = Task.Run(() => AcceptLoopAsync(config, credentials, cts.Token), CancellationToken.None);
 
         Log(TunnelLogSeverity.Info,
-            $"Native SSH2 server listening on {listener.LocalEndpoint}; user {options.UserName}.");
+            $"Native SSH2 server listening on {listener.LocalEndpoint}; raw SSH + TLS/SNI; user {options.UserName}.");
         return GetSnapshot();
     }
 
@@ -85,6 +97,52 @@ public sealed class TunnelServer : IAsyncDisposable
         config.AddService(typeof(GuardedPortForwardingService),
             new PortForwardingGuardConfig(loopGuard, _metrics, entry => LogReceived?.Invoke(this, entry)));
         return config;
+    }
+
+    private void StartUdpGateway(TunnelServerOptions options, CancellationToken cancellationToken)
+    {
+        var gateway = new UdpGatewayService(options.UdpGatewayPort, _outbound.DnsServer,
+            entry => LogReceived?.Invoke(this, entry));
+        try
+        {
+            gateway.StartAsync(cancellationToken).GetAwaiter().GetResult();
+            _udpGateway = gateway;
+        }
+        catch (SocketException ex)
+        {
+            Log(TunnelLogSeverity.Warning,
+                $"UDP gateway could not bind {UdpGatewayService.BindAddress}:{options.UdpGatewayPort}; " +
+                "UDP/games will be unavailable. SSH continues normally.", ex.Message);
+        }
+    }
+
+    private async Task<(Stream Stream, bool IsTls)> WrapTransportAsync(
+        TcpClient client, CancellationToken cancellationToken)
+    {
+        NetworkStream raw = client.GetStream();
+        byte[] first = new byte[1];
+        int read = await raw.ReadAsync(first.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
+        if (read == 0) throw new EndOfStreamException("Client closed before sending SSH or TLS.");
+
+        var replay = new ReplayStream(raw, first[0]);
+        if (first[0] != 0x16) return (replay, false);
+
+        var ssl = new SslStream(replay, leaveInnerStreamOpen: true);
+        var options = new SslServerAuthenticationOptions
+        {
+            ClientCertificateRequired = false,
+            EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            ServerCertificateSelectionCallback = (_, hostName) =>
+            {
+                string host = SniCertificateFactory.Normalize(hostName);
+                Log(TunnelLogSeverity.Info, $"TLS/SNI negotiated for '{host}'.");
+                return SniCertificateFactory.GetOrCreate(host);
+            }
+        };
+
+        await ssl.AuthenticateAsServerAsync(options, cancellationToken).ConfigureAwait(false);
+        Interlocked.Increment(ref _tlsSessions);
+        return (ssl, true);
     }
 
     private async Task AcceptLoopAsync(
@@ -129,7 +187,10 @@ public sealed class TunnelServer : IAsyncDisposable
                 {
                     try
                     {
-                        await session.ConnectAsync(client.GetStream(), cancellationToken).ConfigureAwait(false);
+                        var (transport, isTls) = await WrapTransportAsync(client, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (isTls) Log(TunnelLogSeverity.Info, "TLS transport established; SSH over TLS.");
+                        await session.ConnectAsync(transport, cancellationToken).ConfigureAwait(false);
                         await sessionClosed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -202,7 +263,16 @@ public sealed class TunnelServer : IAsyncDisposable
     public TunnelStatusSnapshot GetSnapshot()
     {
         var options = _options ?? new TunnelServerOptions();
-        return _metrics.Snapshot(IsRunning, options.BindAddress, options.Port, options.UserName, _lastError);
+        var snapshot = _metrics.Snapshot(IsRunning, options.BindAddress, options.Port, options.UserName, _lastError);
+        var udp = _udpGateway?.Stats;
+        return snapshot with
+        {
+            UdpGatewayActive = _udpGateway?.IsRunning == true,
+            UdpGatewayPort = udp?.Port ?? 0,
+            UdpPacketsUp = udp?.PacketsUp ?? 0,
+            UdpPacketsDown = udp?.PacketsDown ?? 0,
+            TlsSessions = Volatile.Read(ref _tlsSessions)
+        };
     }
 
     public async Task StopAsync()
@@ -231,6 +301,13 @@ public sealed class TunnelServer : IAsyncDisposable
             try { await session.CloseAsync(SshDisconnectReason.ByApplication, "Server stopped.").ConfigureAwait(false); }
             catch { }
             session.Dispose();
+        }
+
+        var udp = _udpGateway;
+        if (udp is not null)
+        {
+            await udp.DisposeAsync().ConfigureAwait(false);
+            _udpGateway = null;
         }
 
         cts.Dispose();

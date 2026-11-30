@@ -50,6 +50,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         CopyPortCommand = new AsyncRelayCommand(() => CopyTextAsync(Port.ToString(), "Copied port."));
         CopyDetailsCommand = new AsyncRelayCommand(() => CopyTextAsync(SessionSummary, "Copied session details."));
         CopyLogsCommand = new AsyncRelayCommand(CopyLogsAsync);
+        CopyTlsProfileCommand = new AsyncRelayCommand(
+            () => CopyTextAsync(TlsProfile, "Copied NetMod TLS/SNI profile."));
+        CopyUdpGatewayCommand = new AsyncRelayCommand(
+            () => CopyTextAsync(UdpGatewayInfo, "Copied UDP gateway details."));
 
         _telemetryTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
@@ -73,6 +77,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     public AsyncRelayCommand CopyPortCommand { get; }
     public AsyncRelayCommand CopyDetailsCommand { get; }
     public AsyncRelayCommand CopyLogsCommand { get; }
+    public AsyncRelayCommand CopyTlsProfileCommand { get; }
+    public AsyncRelayCommand CopyUdpGatewayCommand { get; }
     public ObservableCollection<TunnelLogEntry> Logs { get; } = [];
     public ObservableCollection<AccountHost> HostOptions { get; }
 
@@ -106,6 +112,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
             OnChanged();
             OnChanged(nameof(HostAddress));
             OnChanged(nameof(AccountUrl));
+            OnChanged(nameof(TlsProfile));
             OnChanged(nameof(SessionSummary));
         }
     }
@@ -113,16 +120,63 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     public string LastError { get => _lastError; private set { _lastError = value; OnChanged(); } }
     public string LogDirectory => _logs.LogDirectory;
 
+    public string UdpGatewayStatus
+    {
+        get
+        {
+            var snapshot = _server.GetSnapshot();
+            return snapshot.UdpGatewayActive
+                ? $"Running on 127.0.0.1:{snapshot.UdpGatewayPort} · ↑{snapshot.UdpPacketsUp} ↓{snapshot.UdpPacketsDown}"
+                : $"Stopped · starts with SSH on 127.0.0.1:{UdpGatewayService.DefaultPort}";
+        }
+    }
+
+    public string UdpGatewayInfo
+    {
+        get
+        {
+            var snapshot = _server.GetSnapshot();
+            int port = snapshot.UdpGatewayPort > 0 ? snapshot.UdpGatewayPort : UdpGatewayService.DefaultPort;
+            return $"UDP gateway: 127.0.0.1:{port}{Environment.NewLine}" +
+                   $"Protocol: badvpn PacketProto over SSH direct-tcpip{Environment.NewLine}" +
+                   $"State: {(snapshot.UdpGatewayActive ? "Running" : "Stopped")}{Environment.NewLine}" +
+                   $"Packets up: {snapshot.UdpPacketsUp}{Environment.NewLine}" +
+                   $"Packets down: {snapshot.UdpPacketsDown}";
+        }
+    }
+
+    public string TransportInfo
+    {
+        get
+        {
+            var snapshot = _server.GetSnapshot();
+            return $"Raw SSH + TLS/SNI on {EndpointLabel} · TLS sessions: {snapshot.TlsSessions}";
+        }
+    }
+
+    public string TlsProfile =>
+        $"Protocol: SSH (TLS/SNI){Environment.NewLine}" +
+        $"Host: {HostAddress}{Environment.NewLine}Port: {Port}{Environment.NewLine}" +
+        $"SNI: <educational-domain>{Environment.NewLine}" +
+        $"Allow insecure certificate: ON{Environment.NewLine}" +
+        $"UDPGW host: 127.0.0.1{Environment.NewLine}" +
+        $"UDPGW port: {UdpGatewayService.DefaultPort}{Environment.NewLine}" +
+        $"Username: {UserName}{Environment.NewLine}Password: {Password}";
+
     public string EndpointNote =>
         "Listening on all interfaces. Use 127.0.0.1 from this device, or any LAN IPv4 of this device from another device.";
 
     public string Instructions =>
-        "Paste the account URL into NetMod. Protocol: SSH. Auth: password. " +
-        "Forwarding: direct-tcpip + tcpip-forward. No separate proxy port is exposed.";
+        "Paste the account URL into NetMod for raw SSH, or copy the TLS/SNI profile. " +
+        "The server auto-detects both on port 443. Enable UDPGW 7300 for DNS, UDP and games. " +
+        "The account is fixed for this session — copy it after Start.";
 
     public string SessionSummary =>
-        $"Protocol: SSH{Environment.NewLine}Host: {HostAddress}{Environment.NewLine}Port: {Port}{Environment.NewLine}" +
-        $"Username: {UserName}{Environment.NewLine}Password: {Password}{Environment.NewLine}Account: {AccountUrl}";
+        $"Protocol: SSH (raw + TLS/SNI auto-detect){Environment.NewLine}" +
+        $"Host: {HostAddress}{Environment.NewLine}Port: {Port}{Environment.NewLine}" +
+        $"Username: {UserName}{Environment.NewLine}Password: {Password}{Environment.NewLine}" +
+        $"Raw account: {AccountUrl}{Environment.NewLine}{Environment.NewLine}" +
+        $"{TlsProfile}{Environment.NewLine}{Environment.NewLine}{UdpGatewayInfo}";
 
     public int ActiveTunnels => _server.GetSnapshot().ActiveTunnelCount;
     public long BytesSent => _server.GetSnapshot().BytesSent;
@@ -133,12 +187,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         try
         {
             if (!await ReservePortAsync()) return;
-
-            _credential = CredentialGenerator.Create();
-            OnChanged(nameof(UserName));
-            OnChanged(nameof(Password));
-            OnChanged(nameof(AccountUrl));
-            OnChanged(nameof(SessionSummary));
 
             var options = new TunnelServerOptions
             {
@@ -153,7 +201,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
             Status = $"Running on {EndpointLabel}";
             LastError = string.Empty;
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, Status));
-            AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, "Account: " + AccountUrl));
+            AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, "Active account (stable): " + AccountUrl));
+            AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info,
+                "UDP gateway on 127.0.0.1:7300 is ready. TLS/SNI is auto-detected on the same port."));
         }
         catch (Exception ex)
         {
@@ -247,6 +297,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         OnChanged(nameof(ActiveTunnels));
         OnChanged(nameof(BytesSent));
         OnChanged(nameof(BytesReceived));
+        OnChanged(nameof(UdpGatewayStatus));
+        OnChanged(nameof(UdpGatewayInfo));
+        OnChanged(nameof(TransportInfo));
     }
 
     private void RefreshCommands()
