@@ -1,8 +1,20 @@
+# .NET
 bin/
 obj/
-.vs/
-.tools/
+artifacts/
+TestResults/
 *.user
 *.suo
-TestResults/
-publish/
+.vs/
+
+# Generated branding/package outputs
+installer/output/
+
+# Local tool/cache outputs
+.dotnet/
+.xdg-runtime/
+
+# Analysis/reference snapshots (not part of the shipping app)
+graphify-out/
+_ref_openport/
+open.port/

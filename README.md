@@ -1,35 +1,36 @@
 # TunnelDesk
 
-TunnelDesk is a package-free .NET 8 desktop tunneling server. It exposes a deliberately narrow SSH-style surface for password-authenticated TCP forwarding and a WPF UI for starting, stopping, copying session credentials, viewing logs, and watching byte counters.
+تطبيق WPF مستقل على Windows يشغّل SSH2 server أصلي (RFC 4253) من داخل عملية TunnelDesk. مفيش OpenSSH أو PuTTY أو Python wrapper، ومفيش تبعية وقت تشغيل خارجية: مكتبات `Microsoft.DevTunnels.Ssh` و`Microsoft.DevTunnels.Ssh.Tcp` مدمجة جوه الـ single-file publish.
 
-> Dynamic SOCKS remains client-side behavior. NetMod, OpenSSH, or another client opens one `direct-tcpip`-style channel per destination; TunnelDesk does not run a SOCKS listener.
+البرنامج هيولّد حساب SSH قياسي يشتغل مع NetMod على نفس الجهاز:
 
-## Build, test, and publish
-
-```bash
-dotnet build TunnelDesk.sln -c Release
-dotnet run --project tests/TunnelDesk.Core.Tests/TunnelDesk.Core.Tests.csproj -c Release
-dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -p:PublishProfile=win-x64
+```text
+ssh://uXXXX_XXXX:pXXXXXX@<HOST>:<PORT>/#Local-SSH
 ```
 
-The publish profile targets `win-x64`, is self-contained, uses single-file publish, and does not bundle OpenSSH, PuTTY, Python, FxSsh, or any NuGet package dependency.
+الواجهة فيها Start/Stop، اختيار الربط (`127.0.0.1` / `0.0.0.0` / LAN IPv4)، أزرار نسخ للحساب واسم المستخدم والباسوورد، عدّادات للـ tunnels والبايتات، ولوج console مكتوب في `%LOCALAPPDATA%\TunnelDesk\Logs`.
 
-## Operation
+## التشغيل السريع
 
-1. Run `TunnelDesk.exe` from the publish output on Windows.
-2. Keep the default `127.0.0.1` binding for same-machine clients.
-3. Press **Start** and copy the displayed host, port, username, and generated password.
-4. Configure your SSH-capable client with those values.
-5. Press **Stop** to close the TCP listener, sessions, and remote-forward listeners.
+```powershell
+dotnet restore TunnelDesk.sln
+dotnet build TunnelDesk.sln -c Release --no-restore
+dotnet run --project tests/TunnelDesk.Core.Tests/TunnelDesk.Core.Tests.csproj -c Release --no-build
+dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/portable
+```
 
-To expose TunnelDesk to LAN, hotspot, or ICS clients, select `0.0.0.0` or a specific interface and manually permit the selected TCP port through Windows Firewall. The app intentionally does not create persistent firewall rules.
+## القدرات
 
-## Supported protocol surface
+- Password auth بمقارنة ثابتة الزمن (fixed-time).
+- `direct-tcpip` و`tcpip-forward` عبر `PortForwardingService`.
+- LoopGuard يرفض أي forwarding يرجع لنفس listener بتاع TunnelDesk.
+- Host key ثابت محفوظ بصلاحيات مستخدم Windows الحالي فقط.
+- معالجة EOF، partial reads، وعدّ بايتات بعد نجاح الكتابة.
 
-- Password authentication only.
-- Direct TCP forwarding.
-- Remote TCP forwarding with cancellation.
-- Bounded frame sizes, channel counts, and connection accounting.
-- Structured logs without password or private-key material.
+## الحدود
 
-Unsupported requests such as shell, exec, PTY, SFTP, agent forwarding, and arbitrary subsystem requests are rejected by design.
+TunnelDesk سيرفر SSH وليس SOCKS server. مفيش منفذ SOCKS5 أو Proxy UI. NetMod لازم يتعامل مع الرابط بصيغة SSH، ويستخدم `direct-tcpip` أو `tcpip-forward`. ربط `0.0.0.0`/LAN بيفتح المنفذ على الشبكة، فافتح Windows Firewall للشبكات الموثوقة بس.
+
+## الإصدار
+
+الإصدار الحقيقي بيتعمل لما يتدفع tag `v<semver>` و workflow الخاص بـ Windows ينجح ويرفع الـ artifacts والـ checksums. الدليل الكامل في `docs/RELEASE.md`، ودليل NetMod في `docs/NETMOD-AR.md`.
