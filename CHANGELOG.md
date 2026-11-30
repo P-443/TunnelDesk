@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.4] - 2026-11-30
+
+### Added
+- UDP gateway logs an `UDP gateway connection opened` line with the requested and effective endpoints, so NetMod UDP probes can be traced end to end.
+
+### Fixed
+- Forced client disconnects no longer appear as `Connection lost`, `SocketException (10054)` or `ObjectDisposedException: SshChannel` errors; they are recorded as debug-level disconnects.
+- Stopping the UDP gateway while a client is connected no longer counts the listener socket reset as an error.
+
 ## [1.0.3] - 2026-11-30
 
 ### Added

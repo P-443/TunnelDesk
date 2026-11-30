@@ -1,8 +1,8 @@
-# ربط NetMod بـ TunnelDesk (v1.0.3)
+# ربط NetMod بـ TunnelDesk (v1.0.4)
 
 TunnelDesk شغّال على نفس الجهاز اللي عليه NetMod، أو على جهاز في نفس الشبكة. البرنامج مش درايفر، مش Transparent Proxy، ومفيش WFP. كمان مفيش OpenSSH أو PuTTY أو SOCKS port.
 
-الجديد في v1.0.3: البورت `443` بيقبل **Raw SSH** و**TLS/SNI** على نفس المنفذ، وفيه **UDP gateway مدمج على `127.0.0.1:7300`** (نفس بروتوكول badvpn بتاع `open.port`) عشان DNS والـ UDP والألعاب يشتغلوا، حتى لما NetMod يكون على نفس الجهاز.
+الجديد في v1.0.4: البورت `443` بيقبل **Raw SSH** و**TLS/SNI** على نفس المنفذ، وفيه **UDP gateway مدمج على `127.0.0.1:7300`** (نفس بروتوكول badvpn بتاع `open.port`) عشان DNS والـ UDP والألعاب يشتغلوا، حتى لما NetMod يكون على نفس الجهاز. كمان فصل NetMod المفاجئ ما بيطلّعش أخطاء في اللوج، واللوج بيسجّل عنوان كل اتصال UDP.
 
 ## 1) شغّل السيرفر
 
@@ -48,7 +48,7 @@ ssh://uXXXX_XXXX:pXXXXXX@127.0.0.1:443/#Local-SSH
 ## 4) مراقبة
 
 - Dashboard: UDP gateway state، عدّادات الحزم، عدد جلسات TLS، الـ tunnels النشطة والبايتات.
-- Logs: `TLS/SNI negotiated for '<host>'`، `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway`، وأي refused/loop.
+- Logs: `TLS/SNI negotiated for '<host>'`، `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway`، `UDP gateway connection opened.` (فيها العنوان المطلوب والعنوان الفعلي)، وأي refused/loop.
 - ملف اللوج الدائم: `%LOCALAPPDATA%\TunnelDesk\Logs\runtime.log`.
 
 ## ملاحظات مهمة
