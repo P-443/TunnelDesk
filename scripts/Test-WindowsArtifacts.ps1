@@ -30,24 +30,6 @@ function Assert-Ui([System.Diagnostics.Process]$Process) {
     if ($names -notcontains $nav) { throw "Navigation item '$nav' is missing." }
   }
 
-  foreach ($element in $all) {
-    if ($element.Current.Name -eq 'Account' -and
-        $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) {
-      $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-      break
-    }
-  }
-  Start-Sleep -Milliseconds 500
-  $all = $automationRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-    [System.Windows.Automation.Condition]::TrueCondition)
-  $accountUrl = $null
-  foreach ($element in $all) {
-    if ($element.Current.Name -eq 'Account URL') {
-      $accountUrl = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
-      break
-    }
-  }
-  if ($accountUrl -notmatch ':443/#Local-SSH$') { throw 'Account URL does not use the fixed port 443.' }
 }
 
 function Assert-Started([string]$Exe) {

@@ -17,7 +17,7 @@ powershell -File scripts/Test-WindowsArtifacts.ps1
 
 `Build-Release.ps1` publishes the self-contained single-file exe, zips it, compiles `installer/TunnelDesk.iss`, and writes `artifacts/package/SHA256SUMS.txt`.
 
-`Test-WindowsArtifacts.ps1` now also checks the UI tree: Dashboard must show `0.0.0.0:443`, the three navigation items must exist, and the Account tab's URL must end with `:443/#Local-SSH`. That guards the fixed-port NetMod flow in both portable and installed builds.
+`Test-WindowsArtifacts.ps1` now also checks the UI tree: Dashboard must show `0.0.0.0:443` and the three navigation items must exist. That guards the fixed-port NetMod flow in both portable and installed builds.
 
 ## Tagged release
 
