@@ -10,6 +10,45 @@ $isWindows = $PSVersionTable.PSEdition -eq 'Desktop' -or [Environment]::OSVersio
 if (-not $isWindows) { throw 'Windows artifact smoke test must run on Windows.' }
 
 $logPath = Join-Path $env:LOCALAPPDATA 'TunnelDesk/Logs/runtime.log'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+
+function Assert-Ui([System.Diagnostics.Process]$Process) {
+  $automationRoot = $null
+  for ($attempt = 0; $attempt -lt 20 -and -not $automationRoot; $attempt++) {
+    try { $automationRoot = [System.Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle) }
+    catch { }
+    if (-not $automationRoot) { Start-Sleep -Milliseconds 250 }
+  }
+  if (-not $automationRoot) { throw 'Could not read the TunnelDesk UI tree.' }
+
+  $all = $automationRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition)
+  $names = @()
+  foreach ($element in $all) { $names += $element.Current.Name }
+  if ($names -notcontains '0.0.0.0:443') { throw 'Dashboard does not show the fixed 0.0.0.0:443 endpoint.' }
+  foreach ($nav in @('Dashboard', 'Account', 'Logs')) {
+    if ($names -notcontains $nav) { throw "Navigation item '$nav' is missing." }
+  }
+
+  foreach ($element in $all) {
+    if ($element.Current.Name -eq 'Account' -and
+        $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) {
+      $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+      break
+    }
+  }
+  Start-Sleep -Milliseconds 500
+  $all = $automationRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition)
+  $accountUrl = $null
+  foreach ($element in $all) {
+    if ($element.Current.Name -eq 'Account URL') {
+      $accountUrl = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+      break
+    }
+  }
+  if ($accountUrl -notmatch ':443/#Local-SSH$') { throw 'Account URL does not use the fixed port 443.' }
+}
 
 function Assert-Started([string]$Exe) {
   $baselineLength = if (Test-Path $logPath) { (Get-Item $logPath).Length } else { 0 }
@@ -37,6 +76,7 @@ function Assert-Started([string]$Exe) {
       throw "TunnelDesk exited with code $($p.ExitCode): $Exe"
     }
     if (-not $visible -and -not $logged) { throw "TunnelDesk did not start: $Exe" }
+    if (-not $p.HasExited) { Assert-Ui $p }
   } finally {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   }

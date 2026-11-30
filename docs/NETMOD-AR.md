@@ -1,15 +1,17 @@
 # ربط NetMod بـ TunnelDesk
 
-TunnelDesk شغّال على نفس الجهاز اللي عليه NetMod. البرنامج مش درايفر، مش Transparent Proxy، ومفيش Windows Filtering Platform (WFP). كمان مفيش OpenSSH أو PuTTY أو SOCKS port.
+TunnelDesk شغّال على نفس الجهاز اللي عليه NetMod، أو على جهاز في نفس الشبكة. البرنامج مش درايفر، مش Transparent Proxy، ومفيش Windows Filtering Platform (WFP). كمان مفيش OpenSSH أو PuTTY أو SOCKS port.
 
 ## الخطوات
 
-1. شغّل `TunnelDesk.exe` واختار **Loopback — 127.0.0.1** لو NetMod على نفس الجهاز. لو هتتصل من جهاز تاني، اختار LAN IPv4 أو `0.0.0.0` وافتح Firewall للشبكة الموثوقة بس.
-2. اضغط **Start**. البرنامج هيولّد اسم مستخدم وpassword جديدين هيشترطوا على كل تشغيل.
-3. اضغط **Copy account** و الصق الرابط في NetMod. الصيغة:
+1. شغّل `TunnelDesk.exe` واضغط **Start SSH on 443**. السيرفر دايماً بيسمع على `0.0.0.0:443`، فبيقبل اتصال من نفس الجهاز ومن أي جهاز يقدر يوصل لـ IP الجهاز.
+2. في تبويب **Account** اختار الـ Host اللي يناسبك:
+   - `127.0.0.1` لو NetMod على نفس الجهاز.
+   - أي IPv4 للجهاز (ظاهر في القائمة) لو NetMod على جهاز تاني.
+3. انسخ **Account URL** أو انسخ Host/Port/Username/Password من أزرار النسخ. الصيغة:
 
 ```text
-ssh://uXXXX_XXXX:pXXXXXX@127.0.0.1:2222/#Local-SSH
+ssh://uXXXX_XXXX:pXXXXXX@127.0.0.1:443/#Local-SSH
 ```
 
 4. في NetMod اضبط Protocol = `SSH` و Auth = `Password`. استخدم Host و Port و Username و Password الموجودين في الواجهة لو الرابط مش مقبول كـ URL كامل.
@@ -18,7 +20,8 @@ ssh://uXXXX_XXXX:pXXXXXX@127.0.0.1:2222/#Local-SSH
 
 ## ملاحظات مهمة
 
+- البورت 443 ثابت ومفيش حقل لتغييره. لو مشغول، البرنامج بيحذّر ويوقف العملية اللي شغالة عليه بعد موافقتك؛ لو العملية نظامية محمية هيظهر سبب واضح.
+- الاتصال من جهاز تاني محتاج السماح بالمنفذ 443 في Windows Firewall للشبكة الموثوقة فقط. TunnelDesk نفسه مش بيضيف قاعدة فايروول.
 - مفيش حاجة لأمر `ssh -D` ولا منفذ SOCKS5 زي `1080`. الكلام ده قديم ومش جزء من TunnelDesk.
 - ما توجّهش NetMod أو Browser على منفذ TunnelDesk كإنه SOCKS؛ المنفذ ده SSH بس.
-- الـ Host في الرابط لازم يساوي الـ Bind address اللي اخترته. لو اخترت `127.0.0.1` استخدم `127.0.0.1` في الرابط.
 - Stop بيقفل الـ listener والجلسات النشطة من غير تعديل الراوت أو جدول Firewall.

@@ -2,13 +2,13 @@
 
 تطبيق WPF مستقل على Windows يشغّل SSH2 server أصلي (RFC 4253) من داخل عملية TunnelDesk. مفيش OpenSSH أو PuTTY أو Python wrapper، ومفيش تبعية وقت تشغيل خارجية: مكتبات `Microsoft.DevTunnels.Ssh` و`Microsoft.DevTunnels.Ssh.Tcp` مدمجة جوه الـ single-file publish.
 
-البرنامج هيولّد حساب SSH قياسي يشتغل مع NetMod على نفس الجهاز:
+السيرفر ثابت على `0.0.0.0:443` عشان NetMod يقدر يتصل من نفس الجهاز عبر `127.0.0.1` ومن جهاز تاني عبر أي IPv4 للجهاز. الواجهة على طراز NetMod بالدارك مود، وفيها Start/Stop، اختيار الـ host في رابط الحساب، أزرار نسخ لكل البيانات، عدّادات للـ tunnels والبايتات، ولوج في `%LOCALAPPDATA%\TunnelDesk\Logs`.
 
 ```text
-ssh://uXXXX_XXXX:pXXXXXX@<HOST>:<PORT>/#Local-SSH
+ssh://uXXXX_XXXX:pXXXXXX@<HOST>:443/#Local-SSH
 ```
 
-الواجهة فيها Start/Stop، اختيار الربط (`127.0.0.1` / `0.0.0.0` / LAN IPv4)، أزرار نسخ للحساب واسم المستخدم والباسوورد، عدّادات للـ tunnels والبايتات، ولوج console مكتوب في `%LOCALAPPDATA%\TunnelDesk\Logs`.
+لو البورت 443 مشغول، البرنامج يعرض تحذير فيه اسم العملية وPID والمسار. لو وافقت يوقف العملية وياخد البورت؛ لو رفضت أو العملية نظامية محمية، هيظهر سبب واضح ومفيش بورت بديل.
 
 ## التشغيل السريع
 
@@ -22,14 +22,15 @@ dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -r win-x64 --
 ## القدرات
 
 - Password auth بمقارنة ثابتة الزمن (fixed-time).
-- `direct-tcpip` و`tcpip-forward` عبر `PortForwardingService`.
+- `direct-tcpip` و`tcpip-forward` عبر `GuardedPortForwardingService`.
 - LoopGuard يرفض أي forwarding يرجع لنفس listener بتاع TunnelDesk.
 - Host key ثابت محفوظ بصلاحيات مستخدم Windows الحالي فقط.
 - معالجة EOF، partial reads، وعدّ بايتات بعد نجاح الكتابة.
+- كشف صاحب البورت 443 وإيقافه بعد تأكيد المستخدم، مع حماية عمليات Windows الحرجة.
 
 ## الحدود
 
-TunnelDesk سيرفر SSH وليس SOCKS server. مفيش منفذ SOCKS5 أو Proxy UI. NetMod لازم يتعامل مع الرابط بصيغة SSH، ويستخدم `direct-tcpip` أو `tcpip-forward`. ربط `0.0.0.0`/LAN بيفتح المنفذ على الشبكة، فافتح Windows Firewall للشبكات الموثوقة بس.
+TunnelDesk سيرفر SSH وليس SOCKS server. مفيش منفذ SOCKS5 أو Proxy UI. NetMod لازم يتعامل مع الرابط بصيغة SSH، ويستخدم `direct-tcpip` أو `tcpip-forward`. الاستماع على `0.0.0.0` بيفتح المنفذ على الشبكة، فاسمح بـ Windows Firewall للشبكات الموثوقة بس. البرنامج مش بيعدّل الراوت أو قواعد الفايروول.
 
 ## الإصدار
 

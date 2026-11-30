@@ -30,7 +30,7 @@ jobs:
           pwsh -File scripts/Build-Release.ps1 -Version $version
       - name: Windows artifact smoke
         shell: pwsh
-        run: pwsh -File scripts/Test-WindowsArtifacts.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Test-WindowsArtifacts.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: TunnelDesk-windows-artifacts
