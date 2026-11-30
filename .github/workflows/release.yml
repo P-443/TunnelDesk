@@ -21,8 +21,15 @@ jobs:
         run: dotnet run --project tests/TunnelDesk.Core.Tests/TunnelDesk.Core.Tests.csproj -c Release --no-build
       - name: Publish portable
         run: dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableWindowsTargeting=true --no-restore -o artifacts/portable
-      - name: Install Inno Setup
-        run: choco install innosetup --version=6.2.2 -y
+      - name: Ensure Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+          @("$env:ProgramFiles\Inno Setup 6", "${env:ProgramFiles(x86)}\Inno Setup 6") |
+            Where-Object { Test-Path $_ } |
+            ForEach-Object { Add-Content $env:GITHUB_PATH $_ }
       - name: Package
         shell: pwsh
         run: |
