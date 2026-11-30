@@ -9,8 +9,10 @@
     <Authors>TunnelDesk</Authors>
     <Company>TunnelDesk</Company>
     <Product>TunnelDesk</Product>
-    <AssemblyVersion>1.0.3.0</AssemblyVersion>
-    <FileVersion>1.0.3.0</FileVersion>
-    <InformationalVersion>1.0.3</InformationalVersion>
+    <TUNNELDESK_VERSION Condition="'$(TUNNELDESK_VERSION)' == ''">1.0.4</TUNNELDESK_VERSION>
+    <Version>$(TUNNELDESK_VERSION)</Version>
+    <AssemblyVersion>$(TUNNELDESK_VERSION).0</AssemblyVersion>
+    <FileVersion>$(TUNNELDESK_VERSION).0</FileVersion>
+    <InformationalVersion>$(TUNNELDESK_VERSION)</InformationalVersion>
   </PropertyGroup>
 </Project>
