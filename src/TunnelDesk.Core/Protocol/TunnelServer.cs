@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.Security;
@@ -194,6 +195,10 @@ public sealed class TunnelServer : IAsyncDisposable
                         await sessionClosed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+                    catch (Exception ex) when (IsPeerDisconnect(ex))
+                    {
+                        Log(TunnelLogSeverity.Debug, "SSH client disconnected.", ex.Message);
+                    }
                     catch (Exception ex)
                     {
                         _metrics.AddError();
@@ -258,6 +263,13 @@ public sealed class TunnelServer : IAsyncDisposable
         if (left is null || right is null) return false;
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));
+    }
+
+    private static bool IsPeerDisconnect(Exception ex)
+    {
+        if (ex is OperationCanceledException or ObjectDisposedException or IOException or SocketException or
+            SshConnectionException) return true;
+        return ex.InnerException is not null && IsPeerDisconnect(ex.InnerException);
     }
 
     public TunnelStatusSnapshot GetSnapshot()

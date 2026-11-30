@@ -1,3 +1,5 @@
+using System.IO;
+using System.Net.Sockets;
 using Microsoft.DevTunnels.Ssh;
 using Microsoft.DevTunnels.Ssh.Events;
 using Microsoft.DevTunnels.Ssh.Messages;
@@ -106,48 +108,85 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         public override async ValueTask<int> ReadAsync(
             Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            int read = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            _metrics.AddReceived(read);
-            return read;
+            try
+            {
+                int read = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                _metrics.AddReceived(read);
+                return read;
+            }
+            catch (Exception ex) when (IsStreamClosed(ex)) { return 0; }
         }
 
         public override async ValueTask WriteAsync(
             ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
-            _metrics.AddSent(buffer.Length);
+            try
+            {
+                await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                _metrics.AddSent(buffer.Length);
+            }
+            catch (Exception ex) when (IsStreamClosed(ex)) { }
         }
 
         public override async Task<int> ReadAsync(
             byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            int read = await _inner.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
-            _metrics.AddReceived(read);
-            return read;
+            try
+            {
+                int read = await _inner.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+                _metrics.AddReceived(read);
+                return read;
+            }
+            catch (Exception ex) when (IsStreamClosed(ex)) { return 0; }
         }
 
         public override async Task WriteAsync(
             byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
-            _metrics.AddSent(count);
+            try
+            {
+                await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+                _metrics.AddSent(count);
+            }
+            catch (Exception ex) when (IsStreamClosed(ex)) { }
         }
 
-        public override void Flush() => _inner.Flush();
-        public override Task FlushAsync(CancellationToken cancellationToken) => _inner.FlushAsync(cancellationToken);
+        public override void Flush()
+        {
+            try { _inner.Flush(); }
+            catch (Exception ex) when (IsStreamClosed(ex)) { }
+        }
+
+        public override async Task FlushAsync(CancellationToken cancellationToken)
+        {
+            try { await _inner.FlushAsync(cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (IsStreamClosed(ex)) { }
+        }
+
         public override int Read(byte[] buffer, int offset, int count)
         {
-            int read = _inner.Read(buffer, offset, count);
-            _metrics.AddReceived(read);
-            return read;
+            try
+            {
+                int read = _inner.Read(buffer, offset, count);
+                _metrics.AddReceived(read);
+                return read;
+            }
+            catch (Exception ex) when (IsStreamClosed(ex)) { return 0; }
         }
         public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
         public override void SetLength(long value) => _inner.SetLength(value);
         public override void Write(byte[] buffer, int offset, int count)
         {
-            _inner.Write(buffer, offset, count);
-            _metrics.AddSent(count);
+            try
+            {
+                _inner.Write(buffer, offset, count);
+                _metrics.AddSent(count);
+            }
+            catch (Exception ex) when (IsStreamClosed(ex)) { }
         }
+
+        private static bool IsStreamClosed(Exception ex)
+            => ex is ObjectDisposedException or IOException or SocketException;
 
         protected override void Dispose(bool disposing)
         {

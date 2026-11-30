@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using TunnelDesk.Core.Logging;
@@ -121,6 +122,11 @@ public sealed class UdpGatewayService : IAsyncDisposable
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
                 catch (ObjectDisposedException) { break; }
+                catch (SocketException ex) when (cancellationToken.IsCancellationRequested)
+                {
+                    Log(TunnelLogSeverity.Debug, "UDP gateway listener stopped.", ex.Message);
+                    break;
+                }
                 catch (SocketException ex)
                 {
                     Interlocked.Increment(ref _errors);
@@ -147,6 +153,9 @@ public sealed class UdpGatewayService : IAsyncDisposable
         _log?.Invoke(entry);
         LogReceived?.Invoke(this, entry);
     }
+
+    private static bool IsPeerDisconnect(Exception ex)
+        => ex is OperationCanceledException or ObjectDisposedException or IOException or SocketException;
 
     private static IPEndPoint ParseDnsEndPoint(string value)
     {
@@ -246,6 +255,10 @@ public sealed class UdpGatewayService : IAsyncDisposable
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            catch (Exception ex) when (IsPeerDisconnect(ex))
+            {
+                owner.Log(TunnelLogSeverity.Debug, "UDP gateway session disconnected.", $"{peer}: {ex.Message}");
+            }
             catch (Exception ex)
             {
                 Interlocked.Increment(ref owner._errors);
@@ -314,6 +327,8 @@ public sealed class UdpGatewayService : IAsyncDisposable
                 }
                 _conns[conId] = connection;
                 Interlocked.Increment(ref owner._connectionsTotal);
+                owner.Log(TunnelLogSeverity.Info, "UDP gateway connection opened.",
+                    $"{peer} conId={conId} requested={requested} sent={target.EndPoint}");
             }
 
             try
