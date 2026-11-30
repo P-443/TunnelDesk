@@ -31,13 +31,15 @@ function Assert-Started([string]$Exe) {
 
 Assert-Started $PortableExe
 $Target = Join-Path $env:TEMP ('TunnelDeskSmoke-' + [guid]::NewGuid().ToString('N'))
-& $Installer /VERYSILENT /SUPPRESSMSGBOXES /DIR=$Target /TASKS=desktopicon
+$installerProcess = Start-Process -FilePath $Installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$Target",'/TASKS=desktopicon') -Wait -PassThru
+if ($installerProcess.ExitCode -ne 0) { throw "Installer failed with exit code $($installerProcess.ExitCode)." }
 $Installed = Join-Path $Target 'TunnelDesk.exe'
 if (-not (Test-Path $Installed)) { throw 'Installed executable missing.' }
 Assert-Started $Installed
 $Uninstall = Get-ChildItem $Target -Filter 'unins*.exe' | Select-Object -First 1
 if (-not $Uninstall) { throw 'Uninstaller missing.' }
-& $Uninstall.FullName /VERYSILENT /SUPPRESSMSGBOXES
+$uninstallProcess = Start-Process -FilePath $Uninstall.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES') -Wait -PassThru
+if ($uninstallProcess.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($uninstallProcess.ExitCode)." }
 Start-Sleep -Seconds 2
 if (Test-Path $Installed) { throw 'Uninstall cleanup failed.' }
 Write-Host 'Windows artifact smoke test passed.'
