@@ -23,7 +23,7 @@ TunnelDesk بيكتب Startup errors في:
 
 ## فشل المصادقة
 
-الباسوورد بيتولّد من جديد مع كل Start. انسخ الحساب من تبويب Account بعد Start، واستخدم Password auth (مش public key). اللوج هيوضّح محاولات الرفض.
+الحساب ثابت طول الجلسة وما بيتولّدش من جديد عند Start. انسخ الحساب من تبويب Account بعد Start، واستخدم Password auth (مش public key). لو وصلtek `Rejected SSH ClientPassword attempt` مع username قديم، معناها إنك بتستخدم حساب من لوج قديم أو نسخته قبل Start. اللوج هيوضّح محاولات الرفض.
 
 ## `echo:` من غير payload
 
@@ -36,6 +36,14 @@ TunnelDesk مش SOCKS server أصلاً. ما توصلش Browser أو NetMod ع�
 ## self-loop
 
 لو NetMod وجّه الترافيك راجع لنفس listener بتاع TunnelDesk، البرنامج هيرفض القناة ويكتب `Rejected forwarding loop` في اللوج. غيّر الوجهة أو استخدم bind مختلف.
+
+## مفيش نت رغم إن SSH شغال
+
+غالباً NetMod بيطلب `direct-tcpip` على `127.0.0.1:7300` ومفيش UDP gateway. راجع اللوج: لو لقيت `UDP gateway listening on 127.0.0.1:7300` يبقى البوابة شغالة. لو لقيت `UDP gateway could not bind` فالبورت 7300 مشغول؛ اوقف البرنامج التاني واعمل Restart. لو لقيت `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway` يبقى التوجيه تمام والمشكلة في إعداد NetMod: فعّل UDPGW وخلي الـ host `127.0.0.1`.
+
+## TLS/SNI مش متصل
+
+السيرفر بيقبل Raw SSH وTLS على نفس البورت. لو NetMod متضبط TLS/SNI، فعّل **Allow insecure certificates** (الشهادة self-signed). اللوج هيكتب `TLS/SNI negotiated for '<host>'` بعدنجاح الـ handshake. لو ظهر `Authentication failed because the platform does not support ephemeral keys`، حدّث لـ v1.0.3 أو أحدث (الشهادة بقت بتترجّح من PFX بمفتاح قابل للتخزين).
 
 ## إزالة التثبيت
 

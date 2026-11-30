@@ -1,0 +1,22 @@
+# Changelog
+
+## [1.0.3] - 2026-11-30
+
+### Added
+- TLS/SNI auto-detection on port `443`: a TLS ClientHello gets a self-signed certificate matching the exact requested SNI, then SSH runs over TLS. Raw SSH banners keep working on the same port.
+- Embedded badvpn-compatible UDP gateway on `127.0.0.1:7300` for DNS, UDP and games, started and stopped with the SSH server.
+- Automatic outbound interface and DNS detection; UDP sockets use `Any:0` and TCP keeps using the Windows route table.
+- Dashboard/Account controls for the UDP gateway state, packet counters, TLS session count and a copyable NetMod TLS/SNI profile.
+
+### Changed
+- The account is now fixed for the whole session instead of being regenerated on every Start.
+- NetMod guide, release procedure and troubleshooting now cover TLS/SNI, UDPGW `7300` and loopback protection.
+
+### Fixed
+- NetMod no longer gets `connection refused` on `127.0.0.1:7300`, so DNS/UDP traffic has a working path.
+- Loop targets back to `443` or `7300` are rejected and logged instead of creating a self-loop.
+
+## [1.0.2] - 2026-11-30
+
+### Added
+- Native embedded SSH2 server on fixed `0.0.0.0:443`, guarded port takeover, dark NetMod-style UI, persistent host key and Windows release artifacts.

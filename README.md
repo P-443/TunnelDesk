@@ -21,9 +21,11 @@ dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -r win-x64 --
 
 ## القدرات
 
-- Password auth بمقارنة ثابتة الزمن (fixed-time).
+- Password auth بمقارنة ثابتة الزمن (fixed-time)، والحساب ثابت طول الجلسة (ما يتغيّرش فجأة عند Start).
 - `direct-tcpip` و`tcpip-forward` عبر `GuardedPortForwardingService`.
-- LoopGuard يرفض أي forwarding يرجع لنفس listener بتاع TunnelDesk.
+- `443` بيقبل Raw SSH وTLS/SNI بالكشف التلقائي، بشهادة self-signed مولّدة باسم الـ SNI المطلوب.
+- UDP gateway مدمج على `127.0.0.1:7300` ببروتوكول badvpn PacketProto، مع DNS override وتوجيه صادر تلقائي على الواجهة الفعّالة.
+- LoopGuard يرفض أي forwarding يرجع لنفس listener بتاع TunnelDesk أو للـ UDP gateway.
 - Host key ثابت محفوظ بصلاحيات مستخدم Windows الحالي فقط.
 - معالجة EOF، partial reads، وعدّ بايتات بعد نجاح الكتابة.
 - كشف صاحب البورت 443 وإيقافه بعد تأكيد المستخدم، مع حماية عمليات Windows الحرجة.

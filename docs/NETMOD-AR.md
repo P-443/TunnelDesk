@@ -1,27 +1,59 @@
-# ربط NetMod بـ TunnelDesk
+# ربط NetMod بـ TunnelDesk (v1.0.3)
 
-TunnelDesk شغّال على نفس الجهاز اللي عليه NetMod، أو على جهاز في نفس الشبكة. البرنامج مش درايفر، مش Transparent Proxy، ومفيش Windows Filtering Platform (WFP). كمان مفيش OpenSSH أو PuTTY أو SOCKS port.
+TunnelDesk شغّال على نفس الجهاز اللي عليه NetMod، أو على جهاز في نفس الشبكة. البرنامج مش درايفر، مش Transparent Proxy، ومفيش WFP. كمان مفيش OpenSSH أو PuTTY أو SOCKS port.
 
-## الخطوات
+الجديد في v1.0.3: البورت `443` بيقبل **Raw SSH** و**TLS/SNI** على نفس المنفذ، وفيه **UDP gateway مدمج على `127.0.0.1:7300`** (نفس بروتوكول badvpn بتاع `open.port`) عشان DNS والـ UDP والألعاب يشتغلوا، حتى لما NetMod يكون على نفس الجهاز.
 
-1. شغّل `TunnelDesk.exe` واضغط **Start SSH on 443**. السيرفر دايماً بيسمع على `0.0.0.0:443`، فبيقبل اتصال من نفس الجهاز ومن أي جهاز يقدر يوصل لـ IP الجهاز.
-2. في تبويب **Account** اختار الـ Host اللي يناسبك:
-   - `127.0.0.1` لو NetMod على نفس الجهاز.
-   - أي IPv4 للجهاز (ظاهر في القائمة) لو NetMod على جهاز تاني.
-3. انسخ **Account URL** أو انسخ Host/Port/Username/Password من أزرار النسخ. الصيغة:
+## 1) شغّل السيرفر
+
+1. افتح `TunnelDesk.exe` واضغط **Start SSH on 443**.
+2. Status هيقول `Running on 0.0.0.0:443`، واللوج هيكتب:
+   - `Outbound interface: <name> (<IPv4>); DNS <server>; sockets use Any:0.`
+   - `UDP gateway listening on 127.0.0.1:7300; DNS <server>; outbound interface automatic.`
+   - `Active account (stable): ssh://...`
+3. الحساب **ثابت طول الجلسة**. انسخه بعد Start. ما تستخدمش حساب قديم من لوج أو من نسخة قبل Start.
+
+## 2) ضبط NetMod — الحالة المطلوبة (نفس الجهاز)
+
+في تبويب **Account** انسخ **TLS/SNI profile** أو اضبط يدوياً:
+
+| الحقل | القيمة |
+|---|---|
+| Protocol | `SSH` |
+| Auth | `Password` |
+| Host | `127.0.0.1` |
+| Port | `443` |
+| TLS / SNI | `ON` |
+| SNI | اسم النطاق التعليمي اللي الموقع بيسمح بيه (مثال `edu.example.ir`) |
+| Allow insecure / Trust all certificates | `ON` (الشهادة self-signed ومولّدة باسم الـ SNI نفسه) |
+| UDPGW / UDP port | `7300` |
+| UDPGW host | `127.0.0.1` |
+| Username / Password | من الواجهة (أو من الرابط) |
+
+الرابط المباشر للـ Raw SSH (من غير TLS):
 
 ```text
 ssh://uXXXX_XXXX:pXXXXXX@127.0.0.1:443/#Local-SSH
 ```
 
-4. في NetMod اضبط Protocol = `SSH` و Auth = `Password`. استخدم Host و Port و Username و Password الموجودين في الواجهة لو الرابط مش مقبول كـ URL كامل.
-5. NetMod يفتح قنوات `direct-tcpip` للوجهات اللي تخرج من الجهاز، أو يطلب `tcpip-forward` لاستقبال اتصالات على منفذ محلي. TunnelDesk بيرفض أي وجهة ترجع لنفس الـ SSH listener وبيكتب السبب في اللوج.
-6. راقب من الواجهة: Active tunnels، Bytes sent/received، واللوج. لو حصل فشل مصادقة أو إغلاق غير متوقع هتلاقيه في اللوج وفي `%LOCALAPPDATA%\TunnelDesk\Logs`.
+السيرفر بيكتشف أول بايت: `0x16` يعني TLS ClientHello فيعمل handshake ويولّد شهادة باسم الـ SNI اللي NetMod بعته، وبعدها يمرّر SSH فوق الـ TLS. لو أول بايت `SSH-` يشتغل Raw SSH مباشرة. **مفيش بورت تاني ومفيش حقل بورت في الواجهة.**
+
+## 3) ليه النت هيشتغل دلوقتي
+
+- NetMod بيفتح `direct-tcpip` على `127.0.0.1:7300`. قبل كده مكنش فيه listener فكان بيطلع `No connection could be made because the target machine actively refused it`، فالـ DNS والـ QUIC/A كانوا بيفشلوا ومفيش نت.
+- دلوقتي بوابة UDP مدمجة بترفع كل حزمة UDP جوّه قناة SSH، وترسّلها من socket على `Any:0` → Windows يختار الـ Wi-Fi / Ethernet / Hotspot الفعّال تلقائياً.
+- استعلامات DNS لعناوين اللي مش قابلة للتوجيه (زي `192.168.1.1` بتاع الراوتر في شبكة الموبايل) بتتوجّه لـ DNS السيرفر تلقائياً، والرد بيرجع بنفس العنوان الأصلي اللي العميل طلبه.
+- أي محاولة `direct-tcpip` ترجع لنفس listener على `443` أو للبوابة على `7300` بترفض وتُسجّل في اللوج، فمفيش Loop لما NetMod يكون على نفس الجهاز.
+
+## 4) مراقبة
+
+- Dashboard: UDP gateway state، عدّادات الحزم، عدد جلسات TLS، الـ tunnels النشطة والبايتات.
+- Logs: `TLS/SNI negotiated for '<host>'`، `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway`، وأي refused/loop.
+- ملف اللوج الدائم: `%LOCALAPPDATA%\TunnelDesk\Logs\runtime.log`.
 
 ## ملاحظات مهمة
 
-- البورت 443 ثابت ومفيش حقل لتغييره. لو مشغول، البرنامج بيحذّر ويوقف العملية اللي شغالة عليه بعد موافقتك؛ لو العملية نظامية محمية هيظهر سبب واضح.
+- لو `7300` مشغول، السيرفر يكتب warning ويكمل شغال؛ SSH هيشتغل بس UDP/AUDP هيكون غير متاح. البرنامج **ما يقتلش** أي عملية على 7300.
 - الاتصال من جهاز تاني محتاج السماح بالمنفذ 443 في Windows Firewall للشبكة الموثوقة فقط. TunnelDesk نفسه مش بيضيف قاعدة فايروول.
-- مفيش حاجة لأمر `ssh -D` ولا منفذ SOCKS5 زي `1080`. الكلام ده قديم ومش جزء من TunnelDesk.
-- ما توجّهش NetMod أو Browser على منفذ TunnelDesk كإنه SOCKS؛ المنفذ ده SSH بس.
-- Stop بيقفل الـ listener والجلسات النشطة من غير تعديل الراوت أو جدول Firewall.
+- مفيش حاجة لأمر `ssh -D` ولا منفذ SOCKS5 زي `1080`. ما توجّهش Browser أو NetMod على منفذ TunnelDesk كإنه SOCKS.
+- Stop بيقفل الـ listener والجلسات والـ UDP gateway من غير تعديل الراوت أو جدول Firewall.
