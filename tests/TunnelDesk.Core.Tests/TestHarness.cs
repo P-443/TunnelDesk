@@ -48,6 +48,7 @@ public sealed class TestHarness
             ("direct-tcpip reaches the embedded UDP gateway", DirectTcpipToGatewayAsync),
             ("credential stays stable across restart", CredentialStabilityAsync),
             ("automatic outbound interface detection", OutboundDetectionAsync),
+            ("abrupt client disconnect stays quiet", AbruptDisconnectAsync),
         };
 
         try
@@ -422,6 +423,40 @@ public sealed class TestHarness
         Require(!string.IsNullOrWhiteSpace(outbound.Name), "an outbound interface is reported");
         Require(!string.IsNullOrWhiteSpace(outbound.DnsServer), "a DNS server is reported");
         return Task.CompletedTask;
+    }
+
+    private async Task AbruptDisconnectAsync()
+    {
+        await using var server = new TunnelServer();
+        var sshLogs = new List<TunnelLogEntry>();
+        server.LogReceived += (_, entry) => sshLogs.Add(entry);
+        var credential = CredentialGenerator.Create();
+        await server.StartAsync(NewOptions(credential, port: 33022));
+
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, 33022);
+            byte[] banner = Encoding.ASCII.GetBytes("SSH-2.0-TunnelDeskProbe\r\n");
+            await client.GetStream().WriteAsync(banner);
+            await client.GetStream().FlushAsync();
+        }
+
+        await using var gateway = new UdpGatewayService(port: 0, dnsServer: "1.1.1.1");
+        var udpLogs = new List<TunnelLogEntry>();
+        gateway.LogReceived += (_, entry) => udpLogs.Add(entry);
+        await gateway.StartAsync();
+        using (var client = new TcpClient())
+        {
+            await client.ConnectAsync(IPAddress.Loopback, gateway.BoundPort);
+        }
+
+        await Task.Delay(300);
+        await server.StopAsync();
+
+        Require(!sshLogs.Any(l => l.Severity == TunnelLogSeverity.Error),
+            "abrupt SSH disconnect is not logged as an error");
+        Require(!udpLogs.Any(l => l.Severity is TunnelLogSeverity.Warning or TunnelLogSeverity.Error),
+            "abrupt UDP disconnect is not logged as a warning or error");
     }
 
     private static byte[] BuildUdpFrame(
