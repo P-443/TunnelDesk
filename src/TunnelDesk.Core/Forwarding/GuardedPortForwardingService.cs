@@ -106,8 +106,10 @@ public sealed class GuardedPortForwardingService : PortForwardingService
             channelStream.Dispose();
             request.FailureReason = SshChannelOpenFailureReason.ConnectFailed;
             request.FailureDescription = ex.Message;
+            string nic = _config.Connector?.Interface.Description ?? "automatic";
             _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Warning,
-                $"direct-tcpip {target} failed.", ex.Message));
+                $"direct-tcpip {target} failed on {nic}.",
+                SummarizeException(ex)));
         }
     }
 
@@ -196,7 +198,38 @@ public sealed class GuardedPortForwardingService : PortForwardingService
     }
 
     private static bool IsStreamClosed(Exception ex)
-        => ex is ObjectDisposedException or IOException or SocketException or SshConnectionException;
+    {
+        if (ex is ObjectDisposedException or OperationCanceledException) return true;
+        if (ex is SocketException socket)
+        {
+            return socket.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted
+                or SocketError.Shutdown or SocketError.OperationAborted or SocketError.TimedOut
+                or SocketError.NetworkReset or SocketError.NotConnected or SocketError.Interrupted;
+        }
+
+        if (ex is SshConnectionException ssh)
+        {
+            return ssh.DisconnectReason is SshDisconnectReason.ConnectionLost
+                or SshDisconnectReason.ByApplication;
+        }
+
+        if (ex is IOException io && io.InnerException is SocketException inner)
+        {
+            return IsStreamClosed(inner);
+        }
+
+        return ex.InnerException is not null && IsStreamClosed(ex.InnerException);
+    }
+
+    private static string SummarizeException(Exception ex)
+    {
+        if (ex is SocketException socket)
+        {
+            return $"SocketError.{socket.SocketErrorCode} ({(int)socket.SocketErrorCode}): {socket.Message}";
+        }
+
+        return ex.Message;
+    }
 
     private sealed class MeteredStream : Stream
     {
@@ -237,8 +270,15 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         public override async ValueTask WriteAsync(
             ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
-            _metrics.AddSent(buffer.Length);
+            try
+            {
+                await _inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                _metrics.AddSent(buffer.Length);
+            }
+            catch (Exception ex) when (IsStreamClosed(ex))
+            {
+                throw new IOException("Forwarded stream closed.", ex);
+            }
         }
 
         public override async Task<int> ReadAsync(
@@ -256,8 +296,15 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         public override async Task WriteAsync(
             byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
-            _metrics.AddSent(count);
+            try
+            {
+                await _inner.WriteAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+                _metrics.AddSent(count);
+            }
+            catch (Exception ex) when (IsStreamClosed(ex))
+            {
+                throw new IOException("Forwarded stream closed.", ex);
+            }
         }
 
         public override void Flush()
@@ -288,8 +335,15 @@ public sealed class GuardedPortForwardingService : PortForwardingService
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            _inner.Write(buffer, offset, count);
-            _metrics.AddSent(count);
+            try
+            {
+                _inner.Write(buffer, offset, count);
+                _metrics.AddSent(count);
+            }
+            catch (Exception ex) when (IsStreamClosed(ex))
+            {
+                throw new IOException("Forwarded stream closed.", ex);
+            }
         }
 
         protected override void Dispose(bool disposing)

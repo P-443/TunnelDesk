@@ -23,6 +23,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     private readonly TunnelServer _server = new();
     private TunnelCredential _credential = CredentialGenerator.Create();
     private AccountHost _selectedHost;
+    private OutboundInterfaceOption _selectedOutboundInterface = null!;
     private bool _isRunning;
     private string _status = "Stopped";
     private string _lastError = string.Empty;
@@ -33,6 +34,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         _logs = logs;
         HostOptions = new ObservableCollection<AccountHost>(AccountHosts.List());
         _selectedHost = HostOptions[0];
+        OutboundInterfaceOptions = new ObservableCollection<OutboundInterfaceOption>();
+        RefreshOutboundInterfaces();
 
         _server.LogReceived += (_, entry) =>
         {
@@ -73,6 +76,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
     public AsyncRelayCommand CopyUdpGatewayCommand { get; }
     public ObservableCollection<TunnelLogEntry> Logs { get; } = [];
     public ObservableCollection<AccountHost> HostOptions { get; }
+    public ObservableCollection<OutboundInterfaceOption> OutboundInterfaceOptions { get; }
 
     public bool IsRunning
     {
@@ -109,8 +113,34 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         }
     }
 
+    public OutboundInterfaceOption SelectedOutboundInterface
+    {
+        get => _selectedOutboundInterface;
+        set
+        {
+            if (value is null || ReferenceEquals(_selectedOutboundInterface, value)) return;
+            _selectedOutboundInterface = value;
+            OnChanged();
+            OnChanged(nameof(SessionSummary));
+            OnChanged(nameof(UdpGatewayInfo));
+            if (IsRunning)
+            {
+                AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Warning,
+                    "Outbound interface selection will apply next time you press Start."));
+            }
+        }
+    }
+
     public string LastError { get => _lastError; private set { _lastError = value; OnChanged(); } }
     public string LogDirectory => _logs.LogDirectory;
+
+    public string OutboundInterfaceStatus => _server.IsRunning
+        ? _server.OutboundInterface.Description
+        : SelectedOutboundInterface.Display;
+
+    public string SamePcWarning =>
+        "لو هتختبر SNI تعليمي/zero-rated على نفس الـ ISP ونفس الجهاز: NetMod هيمرر SSH local، " +
+        "لكن الترافيك الخارجي هيطلع من كرت النت الأساسي المختار. فلترة SNI/whitelist قرار الشبكة/الـ ISP مش TunnelDesk.";
 
     public string UdpGatewayInfo
     {
@@ -118,10 +148,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         {
             var snapshot = _server.GetSnapshot();
             int port = snapshot.UdpGatewayPort > 0 ? snapshot.UdpGatewayPort : UdpGatewayService.DefaultPort;
+            string outbound = IsRunning ? _server.OutboundInterface.Description : SelectedOutboundInterface.Display;
             return $"UDP gateway: 127.0.0.1:{port}{Environment.NewLine}" +
                    $"Protocol: badvpn PacketProto over SSH direct-tcpip{Environment.NewLine}" +
                    $"State: {(snapshot.UdpGatewayActive ? "Running" : "Stopped")}{Environment.NewLine}" +
-                   "DNS: resolved by the server on the physical interface";
+                   $"Outbound NIC: {outbound}";
         }
     }
 
@@ -138,7 +169,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         $"Protocol: SSH (raw + TLS/SNI auto-detect){Environment.NewLine}" +
         $"Host: {HostAddress}{Environment.NewLine}Port: {Port}{Environment.NewLine}" +
         $"Username: {UserName}{Environment.NewLine}Password: {Password}{Environment.NewLine}" +
-        $"Raw account: {AccountUrl}{Environment.NewLine}{Environment.NewLine}" +
+        $"Raw account: {AccountUrl}{Environment.NewLine}" +
+        $"Outbound NIC: {(IsRunning ? _server.OutboundInterface.Description : SelectedOutboundInterface.Display)}{Environment.NewLine}{Environment.NewLine}" +
         $"{TlsProfile}{Environment.NewLine}{Environment.NewLine}{UdpGatewayInfo}";
 
     public async Task StartAsync()
@@ -146,20 +178,29 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         try
         {
             if (!await ReservePortAsync()) return;
+            RefreshOutboundInterfaces();
 
             var options = new TunnelServerOptions
             {
                 BindAddress = TunnelEndpoint.BindAddress,
                 Port = TunnelEndpoint.Port,
                 UserName = UserName,
-                Password = Password
+                Password = Password,
+                OutboundInterfaceName = SelectedOutboundInterface.IsAutomatic
+                    ? null
+                    : SelectedOutboundInterface.Name
             };
 
             await _server.StartAsync(options);
             IsRunning = true;
             Status = $"Running on {EndpointLabel}";
             LastError = string.Empty;
+            OnChanged(nameof(OutboundInterfaceStatus));
+            OnChanged(nameof(SessionSummary));
+            OnChanged(nameof(UdpGatewayInfo));
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, Status));
+            AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info,
+                $"Outbound NIC: {_server.OutboundInterface.Description}."));
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info, "Active account (stable): " + AccountUrl));
             AddLog(TunnelLogEntry.Create(TunnelLogSeverity.Info,
                 "UDP gateway on 127.0.0.1:7300 is ready. TLS/SNI is auto-detected on the same port."));
@@ -224,6 +265,39 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         await _server.StopAsync();
         IsRunning = false;
         Status = "Stopped";
+        OnChanged(nameof(OutboundInterfaceStatus));
+        OnChanged(nameof(SessionSummary));
+        OnChanged(nameof(UdpGatewayInfo));
+    }
+
+    private void RefreshOutboundInterfaces()
+    {
+        string selected = _selectedOutboundInterface?.Name ?? OutboundRouting.AutoName;
+        var interfaces = OutboundRouting.ListInterfaces(includeVirtual: true);
+        OutboundInterface? detected = OutboundRouting.Detect();
+
+        OutboundInterfaceOptions.Clear();
+        OutboundInterfaceOptions.Add(new OutboundInterfaceOption(
+            OutboundRouting.AutoName,
+            detected is null || detected.IsAutomatic
+                ? "Automatic (primary internet NIC)"
+                : $"Automatic ({detected.Description})",
+            true,
+            detected?.IsAutomatic != false && OutboundRouting.IsVirtualName(detected?.Name ?? string.Empty)));
+
+        foreach (OutboundInterface nic in interfaces)
+        {
+            bool virtualNic = OutboundRouting.IsVirtualName(nic.Name);
+            string suffix = virtualNic ? " [virtual/VPN]" : string.Empty;
+            OutboundInterfaceOptions.Add(new OutboundInterfaceOption(
+                nic.Name, $"{nic.Description}{suffix}", false, virtualNic));
+        }
+
+        SelectedOutboundInterface =
+            OutboundInterfaceOptions.FirstOrDefault(i =>
+                i.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)) ??
+            OutboundInterfaceOptions[0];
+        OnChanged(nameof(OutboundInterfaceStatus));
     }
 
     public async Task ShutdownAsync() => await StopAsync();
@@ -263,3 +337,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IAsyncDisposab
         await _server.DisposeAsync();
     }
 }
+
+public sealed record OutboundInterfaceOption(
+    string Name, string Display, bool IsAutomatic, bool IsVirtual);
+

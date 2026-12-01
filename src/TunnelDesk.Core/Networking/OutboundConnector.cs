@@ -39,6 +39,8 @@ public sealed class OutboundConnector
         _log = log;
     }
 
+    public OutboundInterface Interface => _interface;
+
     public async Task<OutboundConnection> ConnectAsync(
         string host, int port, CancellationToken cancellationToken = default)
     {

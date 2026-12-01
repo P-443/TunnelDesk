@@ -1,8 +1,8 @@
-# ربط NetMod بـ TunnelDesk (v1.0.5)
+# ربط NetMod بـ TunnelDesk (v1.0.6)
 
 TunnelDesk شغّال على نفس الجهاز اللي عليه NetMod، أو على جهاز في نفس الشبكة. البرنامج مش درايفر، مش Transparent Proxy، ومفيش WFP. كمان مفيش OpenSSH أو PuTTY أو SOCKS port.
 
-الجديد في v1.0.5: السيرفر بيعمل DNS بنفسه وبيثبّت اتصالات TCP وUDP على كارت الشبكة الحقيقي، فترافيك السيرفر ما بيرجعش لنفس الـ listener حتى لو NetMod VPN ماسك الـ DNS أو الـ default route. الواجهة بقت Dark Mode أسود قوي.
+الجديد في v1.0.6: تقدر تختار **Primary NIC / Outbound Interface**. الوضع الافتراضي Auto بيختار كارت الإنترنت الحقيقي (اللي عليه Default Gateway) وبيتجاهل كروت NetMod/TAP/Wintun/VPN. كده لما NetMod يشتغل على نفس الجهاز، ترافيك TunnelDesk الخارجي يفضل خارج على كارت النت الأساسي ومش يدخل في loop مع كرت NetMod.
 
 ## 1) شغّل السيرفر
 

@@ -24,7 +24,7 @@ dotnet publish src/TunnelDesk.App/TunnelDesk.App.csproj -c Release -r win-x64 --
 - Password auth بمقارنة ثابتة الزمن (fixed-time)، والحساب ثابت طول الجلسة (ما يتغيّرش فجأة عند Start).
 - `direct-tcpip` و`tcpip-forward` عبر `GuardedPortForwardingService`.
 - `443` بيقبل Raw SSH وTLS/SNI بالكشف التلقائي، بشهادة self-signed مولّدة باسم الـ SNI المطلوب.
-- UDP gateway مدمج على `127.0.0.1:7300` ببروتوكول badvpn PacketProto، مع DNS override وتوجيه صادر مثبّت على كارت الشبكة الحقيقي.
+- UDP gateway مدمج على `127.0.0.1:7300` ببروتوكول badvpn PacketProto، مع DNS override وتوجيه صادر مثبّت على **Primary NIC / Outbound Interface**. الوضع التلقائي يختار كارت الإنترنت الحقيقي ويتجاهل NetMod/TAP/Wintun/VPN.
 - DNS client داخلي للسيرفر، فحل أسماء المواقع ما بيعتمدش على resolver الـ VPN المحلي.
 - تثبيت TCP وUDP على الواجهة الفعلية بـ `IP_UNICAST_IF` + source address، عشان ترافيك السيرفر ما يرجعش لنفسه.
 - LoopGuard يرفض أي forwarding يرجع لنفس listener بتاع TunnelDesk أو للـ UDP gateway.

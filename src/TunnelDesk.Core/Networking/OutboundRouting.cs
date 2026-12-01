@@ -6,29 +6,50 @@ namespace TunnelDesk.Core.Networking;
 
 public sealed record OutboundInterface(string Name, string IPv4, string DnsServer, int InterfaceIndex = 0)
 {
+    public static OutboundInterface Automatic { get; } = new("automatic", string.Empty, "1.1.1.1");
+
+    public bool IsAutomatic => string.IsNullOrWhiteSpace(IPv4) &&
+                               Name.Equals("automatic", StringComparison.OrdinalIgnoreCase);
     public IPAddress? LocalAddress => IPAddress.TryParse(IPv4, out IPAddress? address) ? address : null;
     public string Description => string.IsNullOrEmpty(IPv4) ? Name : $"{Name} ({IPv4})";
 }
 
 /// <summary>
-/// Describes the physical interface TunnelDesk should use for outbound connections.
-/// A local VPN client is never selected while a real network adapter is available,
-/// so tunneled traffic cannot be routed back into the SSH listener.
+/// Picks the physical internet interface for outbound SSH forwarding. Virtual VPN/TUN
+/// adapters are excluded from auto-detection so same-machine VPN clients (NetMod, Wintun,
+/// TAP, WireGuard, etc.) cannot trap TunnelDesk's own traffic.
 /// </summary>
 public static class OutboundRouting
 {
+    public const string AutoName = "automatic";
+
     private static readonly string[] VirtualMarkers =
     [
         "tap", "wintun", "wireguard", "openvpn", "vpn", "virtual", "vmware", "hyper-v",
-        "vethernet", "tailscale", "zerotier", "npcap", "loopback", "bluetooth", "ras "
+        "vethernet", "tailscale", "zerotier", "npcap", "loopback", "bluetooth", "ras ",
+        "netmod", "radmin", "hamachi", "cloudflare", "psiphon", "softether"
     ];
 
-    public static OutboundInterface Detect()
+    public static OutboundInterface Detect(string? preferredName = null)
     {
+        IReadOnlyList<OutboundInterface> interfaces = ListInterfaces(includeVirtual: true);
+        if (!string.IsNullOrWhiteSpace(preferredName) &&
+            !preferredName.Equals(AutoName, StringComparison.OrdinalIgnoreCase))
+        {
+            OutboundInterface? selected = interfaces.FirstOrDefault(i =>
+                i.Name.Equals(preferredName, StringComparison.OrdinalIgnoreCase));
+            if (selected is not null) return selected;
+        }
+
+        return interfaces.FirstOrDefault(i => !IsVirtualName(i.Name)) ?? OutboundInterface.Automatic;
+    }
+
+    public static IReadOnlyList<OutboundInterface> ListInterfaces(bool includeVirtual = false)
+    {
+        var result = new List<(OutboundInterface Interface, int Score, bool Virtual)>();
         try
         {
-            var candidates = new List<(NetworkInterface Nic, int Score)>();
-            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (nic.OperationalStatus != OperationalStatus.Up ||
                     nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
@@ -44,31 +65,39 @@ public static class OutboundRouting
                     .FirstOrDefault();
                 if (string.IsNullOrEmpty(ipv4)) continue;
 
-                int score = properties.GatewayAddresses.Count > 0 ? 100 : 0;
-                if (!IsVirtual(nic)) score += 40;
+                bool virtualNic = IsVirtual(nic);
+                if (!includeVirtual && virtualNic) continue;
+
+                bool hasGateway = properties.GatewayAddresses.Any(g =>
+                    g.Address is not null &&
+                    !g.Address.Equals(IPAddress.Any) &&
+                    !g.Address.Equals(IPAddress.None));
+                int score = 0;
+                if (hasGateway) score += 1000;
+                if (!virtualNic) score += 500;
                 if (nic.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211)
                 {
-                    score += 20;
+                    score += 100;
                 }
 
-                candidates.Add((nic, score));
+                score += GatewayPreference(properties);
+
+                string dns = properties.DnsAddresses
+                    .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+                    .Select(a => a.ToString())
+                    .FirstOrDefault() ?? "1.1.1.1";
+                int index = InterfaceIndex(properties);
+                result.Add((new OutboundInterface(nic.Name, ipv4, dns, index), score, virtualNic));
             }
-
-            var chosen = candidates.OrderByDescending(c => c.Score).FirstOrDefault();
-            if (chosen.Nic is null) return new OutboundInterface("automatic", string.Empty, "1.1.1.1");
-
-            string dns = chosen.Nic.GetIPProperties().DnsAddresses
-                .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
-                .Select(a => a.ToString())
-                .FirstOrDefault() ?? "1.1.1.1";
-
-            return new OutboundInterface(
-                chosen.Nic.Name, FirstIPv4(chosen.Nic), dns, InterfaceIndex(chosen.Nic));
         }
         catch (NetworkInformationException) { }
         catch (InvalidOperationException) { }
 
-        return new OutboundInterface("automatic", string.Empty, "1.1.1.1");
+        return result
+            .OrderByDescending(i => i.Score)
+            .ThenBy(i => i.Interface.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(i => i.Interface)
+            .ToArray();
     }
 
     public static bool IsVirtual(NetworkInterface nic)
@@ -77,15 +106,33 @@ public static class OutboundRouting
         return VirtualMarkers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static string FirstIPv4(NetworkInterface nic) => nic.GetIPProperties().UnicastAddresses
-        .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
-        .Select(a => a.Address.ToString())
-        .FirstOrDefault() ?? string.Empty;
+    public static bool IsVirtualName(string name)
+        => VirtualMarkers.Any(marker => name.Contains(marker, StringComparison.OrdinalIgnoreCase));
 
-    private static int InterfaceIndex(NetworkInterface nic)
+    private static int InterfaceIndex(IPInterfaceProperties properties)
     {
-        try { return nic.GetIPProperties().GetIPv4Properties()?.Index ?? 0; }
+        try { return properties.GetIPv4Properties()?.Index ?? 0; }
         catch (NetworkInformationException) { return 0; }
+    }
+
+    private static int GatewayPreference(IPInterfaceProperties properties)
+    {
+        // IPv4InterfaceProperties.Metric is not exposed in this target framework.
+        // Prefer real default gateways; the default gateway gets a small extra bump.
+        int score = 0;
+        foreach (GatewayIPAddressInformation gateway in properties.GatewayAddresses)
+        {
+            if (gateway.Address is null || gateway.Address.Equals(IPAddress.Any) ||
+                gateway.Address.Equals(IPAddress.None))
+            {
+                continue;
+            }
+
+            score = Math.Max(score, gateway.Address.Equals(IPAddress.Any) ? 40 : 60);
+            if (gateway.Address.ToString() != "0.0.0.0") score = Math.Max(score, 80);
+        }
+
+        return score;
     }
 }
 

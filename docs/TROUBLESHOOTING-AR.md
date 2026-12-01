@@ -39,12 +39,22 @@ TunnelDesk مش SOCKS server أصلاً. ما توصلش Browser أو NetMod ع�
 
 ## مفيش نت رغم إن SSH شغال
 
-من v1.0.5 السيرفر بيحل أسماء المواقع بنفسه (DNS client داخلي) وبيثبّت كل اتصال خارجي على كارت الشبكة الحقيقي باستخدام `IP_UNICAST_IF` + source address، عشان NetMod VPN ما يسحبش ترافيك السيرفر ويرجّعه لنفس الـ `443`. راجع اللوج:
+من v1.0.6 السيرفر بيحل أسماء المواقع بنفسه (DNS client داخلي) وبيثبّت كل اتصال خارجي على **Primary NIC / Outbound Interface** باستخدام `IP_UNICAST_IF` + source address، عشان NetMod VPN ما يسحبش ترافيك السيرفر ويرجّعه لنفس الـ `443`.
 
+افتح تبويب **Profile** واختار من `PRIMARY NIC / OUTBOUND INTERFACE`:
+- سيبها `Automatic (primary internet NIC)` عشان البرنامج يختار كارت الإنترنت الحقيقي اللي عليه Default Gateway، ويتجاهل كروت `NetMod/TAP/Wintun/VPN/Virtual`.
+- أو اختار كارت Ethernet/Wi-Fi يدويًا لو عندك أكتر من كارت. **ما تختارش كرت NetMod/VPN** إلا لو انت عارف اللي بتعمله.
+- التغيير بيسري بعد ما تضغط **Start** تاني. اللوج هيكتب `Selected primary outbound interface: <name> (<ip>)` وهيوضّحOutbound NIC في ملخص الجلسة.
+
+راجع اللوج:
+
+- `Selected primary outbound interface: Ethernet (192.168.1.2)`: ده الكارت اللي كل القنوات هتطلع منه.
 - `DNS <host> -> <ip> via <server>`: الحل نجح من السيرفر مباشرة.
 - `Bound outbound connect ... failed; using the automatic route`: الكارت المختار مش قادر يفتح الاتصال؛ راجع كابل/واي فاي أو الـ DNS.
 - `direct-tcpip <host>:<port> connected as <ip:port> from <local>`: القناة اتفتحت فعلًا على الإنترنت.
-- `direct-tcpip <host>:<port> failed`: الوجهة رفضت أو الاسم مش موجود؛ ده مش مشكلة SSH.
+- `direct-tcpip <host>:<port> failed on <nic>`: الوجهة رفضت أو الاسم مش موجود؛ القناة دي بس تقفل والجلسة تفضل شغالة.
+
+لو ظهر `10054` أو `ConnectionLost` بعد ما NetMod يبدأ VPN، تأكد إن الكارت المختار مش كرت NetMod، وجرّب Automatic تاني. التحذير في الواجهة بيوضّح إن اختبار SNI/zero-rated على نفس الـ ISP والجهاز قراره لشبكة الـ ISP مش TunnelDesk.
 
 لو NetMod بيطلب `direct-tcpip` على `127.0.0.1:7300` ومفيش UDP gateway: راجع `UDP gateway listening on 127.0.0.1:7300`. لو لقيت `UDP gateway could not bind` فالبورت 7300 مشغول؛ اوقف البرنامج التاني واعمل Restart. لو لقيت `direct-tcpip to 127.0.0.1:7300 routed to the embedded UDP gateway` و`UDP gateway connection opened.` يبقى التوجيه والبروتوكول تمام والمشكلة في إعداد NetMod: فعّل UDPGW وخلي الـ host `127.0.0.1`. فصل NetMod المفاجئ بيتسجّل كـ Debug مش كخطأ؛ لو لقيت `UDP gateway session error.` يبقى فيه مشكلة بروتوكول حقيقية محتاج مراجعتها.
 

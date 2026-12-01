@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.6] - 2026-12-01
+
+### Fixed
+- A failed or reset outbound `direct-tcpip` target no longer tears down the parent SSH session; channel failures are isolated and logged as concise summaries.
+- Peer disconnect noise (`10054`, `ConnectionLost`) is downgraded to debug summaries instead of noisy stack traces.
+- Half-close/`0`-byte/read-write stream errors are handled per forwarded channel.
+
+### Added
+- Primary outbound NIC selection with auto-detection that prefers the active physical IPv4 gateway interface and excludes virtual/TAP/Wintun/NetMod/VPN adapters by default.
+- UI selector for Primary NIC / Outbound Interface and a same-PC SNI/ISP warning.
+
 ## [1.0.5] - 2026-11-30
 
 ### Fixed

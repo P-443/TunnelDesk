@@ -50,6 +50,8 @@ public sealed class TestHarness
             ("automatic outbound interface detection", OutboundDetectionAsync),
             ("DNS resolver handles literals and localhost", DnsResolverBasicsAsync),
             ("outbound connector reaches a local listener", OutboundConnectorAsync),
+            ("outbound routing selects primary non-virtual interface", OutboundRoutingSelectionAsync),
+            ("direct-tcpip failure does not tear down SSH session", DirectTcpIpFailureIsolationAsync),
             ("internet direct-tcpip through the server (opt-in)", InternetForwardAsync),
             ("abrupt client disconnect stays quiet", AbruptDisconnectAsync),
         };
@@ -65,8 +67,8 @@ public sealed class TestHarness
                 }
                 catch (Exception ex)
                 {
-                    _failures.Add($"{scenario.Name}: {ex.GetType().Name}: {ex.Message}");
-                    Console.WriteLine($"FAIL {scenario.Name}: {ex.Message}");
+                    _failures.Add($"{scenario.Name}: {ex}");
+                    Console.WriteLine($"FAIL {scenario.Name}: {ex}");
                 }
             }
         }
@@ -80,7 +82,7 @@ public sealed class TestHarness
 
         Console.WriteLine($"{scenarios.Length - _failures.Count}/{scenarios.Length} scenarios passed");
         if (_failures.Count == 0) return 0;
-        foreach (string failure in _failures) Console.WriteLine(failure);
+        foreach (string failure in _failures) Console.Error.WriteLine(failure);
         return 1;
     }
 
@@ -468,6 +470,84 @@ public sealed class TestHarness
 
         Require(logs.Any(l => l.Message.Contains("Outbound TCP", StringComparison.Ordinal)),
             "outbound connect is logged");
+    }
+
+    private Task OutboundRoutingSelectionAsync()
+    {
+        IReadOnlyList<OutboundInterface> interfaces = OutboundRouting.ListInterfaces(includeVirtual: true);
+        OutboundInterface selected = OutboundRouting.Detect();
+        if (interfaces.Count == 0)
+        {
+            Require(selected.IsAutomatic, "no interfaces should fall back to automatic");
+            return Task.CompletedTask;
+        }
+
+        bool hasPhysical = interfaces.Any(i => !OutboundRouting.IsVirtualName(i.Name));
+        if (hasPhysical)
+        {
+            Require(!OutboundRouting.IsVirtualName(selected.Name),
+                $"auto-detection selected virtual adapter '{selected.Name}'");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task DirectTcpIpFailureIsolationAsync()
+    {
+        await using var echo = new LoopbackEchoServer();
+        echo.Start();
+
+        // A non-loopback target goes through OutboundConnector. A closed port on the
+        // selected NIC fails immediately and must not damage the parent SSH session.
+        OutboundInterface outbound = OutboundRouting.Detect();
+        if (outbound.LocalAddress is null) return;
+
+        var dead = new TcpListener(outbound.LocalAddress, 0);
+        dead.Start();
+        int deadPort = ((System.Net.IPEndPoint)dead.LocalEndpoint).Port;
+        dead.Stop();
+
+        await using var server = new TunnelServer();
+        var credential = CredentialGenerator.Create();
+        await server.StartAsync(NewOptions(credential, port: 0)).WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using var client = await ConnectClientAsync(server, credential)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            await using var bad = await client.Session
+                .StreamToRemotePortAsync(outbound.IPv4, deadPort)
+                .WaitAsync(TimeSpan.FromSeconds(20));
+            byte[] probeBuf = new byte[1];
+            int read = await bad.ReadAsync(probeBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(read == 0, "failed direct-tcpip should not deliver payload");
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            // Channel open failure is expected; the session must survive below.
+        }
+
+        await using var good = await client.Session
+            .StreamToRemotePortAsync("127.0.0.1", echo.Port)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        byte[] payload = Encoding.ASCII.GetBytes("ok-after-failure\n");
+        await good.WriteAsync(payload).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        await good.FlushAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var memory = new MemoryStream();
+        byte[] buffer = new byte[64];
+        string expected = "echo:ok-after-failure\n";
+        while (memory.Length < expected.Length)
+        {
+            int read = await good.ReadAsync(buffer.AsMemory()).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            if (read == 0) break;
+            memory.Write(buffer, 0, read);
+        }
+
+        string response = Encoding.ASCII.GetString(memory.ToArray());
+        Require(response.StartsWith(expected, StringComparison.Ordinal),
+            $"SSH session did not survive failed direct-tcpip channel (got '{response}')");
     }
 
     private async Task InternetForwardAsync()

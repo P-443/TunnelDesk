@@ -18,6 +18,7 @@ public sealed record TunnelServerOptions
     public string Password { get; init; } = string.Empty;
     public int UdpGatewayPort { get; init; } = UdpGatewayService.DefaultPort;
     public string? DnsServer { get; init; }
+    public string? OutboundInterfaceName { get; init; }
 }
 
 public static class HostKeyStoreDefaults

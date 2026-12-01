@@ -49,6 +49,7 @@ public sealed class TunnelServer : IAsyncDisposable
     public TunnelMetrics Metrics => _metrics;
     public bool IsRunning => _cts is not null && !_cts.IsCancellationRequested;
     public IReadOnlyList<IPEndPoint> ListenerEndpoints => _listeners;
+    public OutboundInterface OutboundInterface => _outbound;
 
     public async Task<TunnelStatusSnapshot> StartAsync(
         TunnelServerOptions options, CancellationToken cancellationToken = default)
@@ -64,7 +65,7 @@ public sealed class TunnelServer : IAsyncDisposable
         var hostKey = new Rsa.KeyPair();
         hostKey.ImportParameters(rawKey.ExportParameters(includePrivateParameters: true));
 
-        _outbound = OutboundRouting.Detect();
+        _outbound = OutboundRouting.Detect(options.OutboundInterfaceName);
         string dnsServer = string.IsNullOrWhiteSpace(options.DnsServer)
             ? _outbound.DnsServer
             : options.DnsServer!;
@@ -72,6 +73,9 @@ public sealed class TunnelServer : IAsyncDisposable
             [dnsServer], _outbound, entry => LogReceived?.Invoke(this, entry));
         _outboundConnector = new OutboundConnector(
             _outbound, _dnsResolver, entry => LogReceived?.Invoke(this, entry));
+        Log(TunnelLogSeverity.Info,
+            $"Selected primary outbound interface: {_outbound.Description}. " +
+            "NetMod/TAP/Wintun/VPN adapters are ignored for auto-detection.");
 
         var config = BuildConfiguration();
         var credentials = new SshServerCredentials([hostKey]);
@@ -282,8 +286,26 @@ public sealed class TunnelServer : IAsyncDisposable
 
     private static bool IsPeerDisconnect(Exception ex)
     {
-        if (ex is OperationCanceledException or ObjectDisposedException or IOException or SocketException or
-            SshConnectionException) return true;
+        if (ex is OperationCanceledException or ObjectDisposedException) return true;
+        if (ex is SocketException socket)
+        {
+            return socket.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionAborted
+                or SocketError.Shutdown or SocketError.OperationAborted or SocketError.TimedOut
+                or SocketError.NetworkReset or SocketError.ConnectionRefused;
+        }
+
+        if (ex is IOException io && io.InnerException is SocketException innerSocket)
+        {
+            return IsPeerDisconnect(innerSocket);
+        }
+
+        if (ex is SshConnectionException ssh)
+        {
+            return ssh.DisconnectReason is SshDisconnectReason.ConnectionLost
+                or SshDisconnectReason.ByApplication
+                or SshDisconnectReason.HostNotAllowedToConnect;
+        }
+
         return ex.InnerException is not null && IsPeerDisconnect(ex.InnerException);
     }
 
@@ -370,7 +392,27 @@ public sealed class TunnelServer : IAsyncDisposable
             TraceEventCache? eventCache, string source, TraceEventType severity, int id, string? message)
         {
             if (string.IsNullOrWhiteSpace(message)) return;
+            if (LooksLikePeerDisconnect(message))
+            {
+                log(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
+                    "SSH peer disconnected.",
+                    SummarizeDisconnect(message)));
+                return;
+            }
+
             log(TunnelLogEntry.Create(ToSeverity(severity), "SSH: " + message));
+        }
+
+        private static bool LooksLikePeerDisconnect(string message)
+            => message.Contains("Connection lost", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("10054", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("forcibly closed by the remote host", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("Connection reset by peer", StringComparison.OrdinalIgnoreCase);
+
+        private static string SummarizeDisconnect(string message)
+        {
+            string firstLine = message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)[0];
+            return firstLine.Length > 220 ? firstLine[..220] + "..." : firstLine;
         }
 
         private static TunnelLogSeverity ToSeverity(TraceEventType severity) => severity switch
