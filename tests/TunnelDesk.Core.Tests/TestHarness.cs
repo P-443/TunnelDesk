@@ -50,6 +50,7 @@ public sealed class TestHarness
             ("automatic outbound interface detection", OutboundDetectionAsync),
             ("DNS resolver handles literals and localhost", DnsResolverBasicsAsync),
             ("outbound connector reaches a local listener", OutboundConnectorAsync),
+            ("explicit NIC never falls back to the VPN route", BoundConnectorNeverUsesVpnRouteAsync),
             ("outbound routing selects primary non-virtual interface", OutboundRoutingSelectionAsync),
             ("direct-tcpip failure does not tear down SSH session", DirectTcpIpFailureIsolationAsync),
             ("internet direct-tcpip through the server (opt-in)", InternetForwardAsync),
@@ -470,6 +471,28 @@ public sealed class TestHarness
 
         Require(logs.Any(l => l.Message.Contains("Outbound TCP", StringComparison.Ordinal)),
             "outbound connect is logged");
+    }
+
+    private async Task BoundConnectorNeverUsesVpnRouteAsync()
+    {
+        var logs = new List<TunnelLogEntry>();
+        var resolver = new DnsResolver(["127.0.0.1:1"], log: logs.Add);
+        var connector = new OutboundConnector(
+            new OutboundInterface("manual-nic", "192.0.2.1", "1.1.1.1", 1), resolver, logs.Add);
+
+        bool failed = false;
+        try
+        {
+            await connector.ConnectAsync("192.0.2.2", 9).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (IOException)
+        {
+            failed = true;
+        }
+
+        Require(failed, "an explicit NIC must fail the channel instead of using the system route");
+        Require(!logs.Any(l => l.Message.Contains("automatic route", StringComparison.OrdinalIgnoreCase)),
+            "an explicit NIC must never fall back to the VPN/default route");
     }
 
     private Task OutboundRoutingSelectionAsync()

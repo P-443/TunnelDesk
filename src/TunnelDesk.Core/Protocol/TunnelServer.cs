@@ -407,7 +407,10 @@ public sealed class TunnelServer : IAsyncDisposable
             => message.Contains("Connection lost", StringComparison.OrdinalIgnoreCase) ||
                message.Contains("10054", StringComparison.OrdinalIgnoreCase) ||
                message.Contains("forcibly closed by the remote host", StringComparison.OrdinalIgnoreCase) ||
-               message.Contains("Connection reset by peer", StringComparison.OrdinalIgnoreCase);
+               message.Contains("Connection reset by peer", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("OperationCanceledException", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("TaskCanceledException", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("operation was canceled", StringComparison.OrdinalIgnoreCase);
 
         private static string SummarizeDisconnect(string message)
         {

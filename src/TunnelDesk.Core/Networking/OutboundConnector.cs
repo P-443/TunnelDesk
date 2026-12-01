@@ -21,8 +21,8 @@ public sealed record OutboundConnection(
 /// </summary>
 public sealed class OutboundConnector
 {
-    private static readonly TimeSpan BoundTimeout = TimeSpan.FromSeconds(4);
-    private static readonly TimeSpan DirectTimeout = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan BoundTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DirectTimeout = TimeSpan.FromSeconds(15);
 
     private readonly OutboundInterface _interface;
     private readonly DnsResolver _resolver;
@@ -88,7 +88,7 @@ public sealed class OutboundConnector
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+            catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException)
             {
                 if (ex is SocketException socket &&
                     socket.SocketErrorCode is SocketError.AddressNotAvailable or
@@ -99,14 +99,38 @@ public sealed class OutboundConnector
                 }
 
                 _log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
-                    $"Bound outbound connect to {local} failed for {address}:{port}; using the automatic route.",
+                    $"Bound outbound connect to {local} failed for {address}:{port} on {_interface.Description}.",
                     ex.Message));
+
+                // A selected NIC is explicit: never leak this connection into the automatic
+                // route, because a local VPN client owns it and the traffic would loop back.
+                // Retry once on the selected NIC, then fail just this channel.
+                if (!_interface.IsAutomatic)
+                {
+                    try
+                    {
+                        return await AttemptAsync(address, port, local, _interface.InterfaceIndex,
+                                BoundTimeout, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                    catch (Exception retryEx) when (retryEx is SocketException or IOException or OperationCanceledException)
+                    {
+                        throw new IOException(
+                            $"Could not connect to {address}:{port} on {_interface.Description}. " +
+                            $"{Summarize(retryEx)}", retryEx);
+                    }
+                }
             }
         }
 
         return await AttemptAsync(address, port, null, 0, DirectTimeout, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    private static string Summarize(Exception ex) => ex is SocketException socket
+        ? $"SocketError.{socket.SocketErrorCode}: {socket.Message}"
+        : ex.Message;
 
     private async Task<OutboundConnection> AttemptAsync(
         IPAddress address,

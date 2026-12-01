@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.7] - 2026-12-01
+
+### Fixed
+- An explicit or auto-detected physical NIC no longer falls back to the system route when a pinned connect fails; the channel fails instead of leaking into a local VPN adapter such as NetMod (`10.4.2.1`).
+- Bound connect attempts use a longer timeout and one retry on the selected NIC.
+- Cancellation stack traces during client shutdown are logged as concise debug summaries.
+- Zero-byte channel close logs now show which side closed first (`client` or `remote`).
+
 ## [1.0.6] - 2026-12-01
 
 ### Fixed

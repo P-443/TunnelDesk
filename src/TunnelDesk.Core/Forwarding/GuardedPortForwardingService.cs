@@ -138,9 +138,11 @@ public sealed class GuardedPortForwardingService : PortForwardingService
                 _config.Metrics.AddReceived(count);
             }, cts.Token);
 
+            string firstClose = "unknown";
             try
             {
-                await Task.WhenAny(up, down).ConfigureAwait(false);
+                Task first = await Task.WhenAny(up, down).ConfigureAwait(false);
+                firstClose = ReferenceEquals(first, up) ? "client" : "remote";
                 cts.Cancel();
                 await Task.WhenAll(up, down).ConfigureAwait(false);
             }
@@ -153,7 +155,7 @@ public sealed class GuardedPortForwardingService : PortForwardingService
             {
                 channelStream.Dispose();
                 _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
-                    $"direct-tcpip {target} closed; up={sent} down={received}."));
+                    $"direct-tcpip {target} closed; up={sent} down={received}; first close: {firstClose}."));
             }
         }
     }

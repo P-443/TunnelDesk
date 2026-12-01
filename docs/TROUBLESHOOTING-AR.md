@@ -39,7 +39,7 @@ TunnelDesk مش SOCKS server أصلاً. ما توصلش Browser أو NetMod ع�
 
 ## مفيش نت رغم إن SSH شغال
 
-من v1.0.6 السيرفر بيحل أسماء المواقع بنفسه (DNS client داخلي) وبيثبّت كل اتصال خارجي على **Primary NIC / Outbound Interface** باستخدام `IP_UNICAST_IF` + source address، عشان NetMod VPN ما يسحبش ترافيك السيرفر ويرجّعه لنفس الـ `443`.
+من v1.0.7 السيرفر بيحل أسماء المواقع بنفسه (DNS client داخلي) وبيثبّت كل اتصال خارجي على **Primary NIC / Outbound Interface** باستخدام `IP_UNICAST_IF` + source address. لو الاتصال المثبّت فشل، القناة تقفل والترافيك ما يروحش للمسار التلقائي بتاع NetMod (مفيش `from 10.4.2.1` مثلًا).
 
 افتح تبويب **Profile** واختار من `PRIMARY NIC / OUTBOUND INTERFACE`:
 - سيبها `Automatic (primary internet NIC)` عشان البرنامج يختار كارت الإنترنت الحقيقي اللي عليه Default Gateway، ويتجاهل كروت `NetMod/TAP/Wintun/VPN/Virtual`.
@@ -52,7 +52,8 @@ TunnelDesk مش SOCKS server أصلاً. ما توصلش Browser أو NetMod ع�
 - `DNS <host> -> <ip> via <server>`: الحل نجح من السيرفر مباشرة.
 - `Bound outbound connect ... failed; using the automatic route`: الكارت المختار مش قادر يفتح الاتصال؛ راجع كابل/واي فاي أو الـ DNS.
 - `direct-tcpip <host>:<port> connected as <ip:port> from <local>`: القناة اتفتحت فعلًا على الإنترنت.
-- `direct-tcpip <host>:<port> failed on <nic>`: الوجهة رفضت أو الاسم مش موجود؛ القناة دي بس تقفل والجلسة تفضل شغالة.
+- `direct-tcpip <host>:<port> failed on <nic>`: الوجهة رفضت أو الاتصال المثبّت فشل؛ القناة دي بس تقفل والجلسة تفضل شغالة، والترافيك ما بيروحش لكرت NetMod.
+- `direct-tcpip <host>:<port> closed; up=0 down=0; first close: client/remote`: القناة افتتحت بس مفيش بيانات اتبادلت. `client` يعني NetMod قفلها قبل ما يبعت payload؛ `remote` يعني الوجهة قفلت.
 
 لو ظهر `10054` أو `ConnectionLost` بعد ما NetMod يبدأ VPN، تأكد إن الكارت المختار مش كرت NetMod، وجرّب Automatic تاني. التحذير في الواجهة بيوضّح إن اختبار SNI/zero-rated على نفس الـ ISP والجهاز قراره لشبكة الـ ISP مش TunnelDesk.
 
