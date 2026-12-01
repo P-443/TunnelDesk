@@ -54,6 +54,7 @@ public sealed class TestHarness
             ("outbound routing selects primary non-virtual interface", OutboundRoutingSelectionAsync),
             ("direct-tcpip failure does not tear down SSH session", DirectTcpIpFailureIsolationAsync),
             ("internet direct-tcpip through the server (opt-in)", InternetForwardAsync),
+            ("live app account forwards real internet (opt-in)", LiveAppInternetAsync),
             ("abrupt client disconnect stays quiet", AbruptDisconnectAsync),
         };
 
@@ -571,6 +572,60 @@ public sealed class TestHarness
         string response = Encoding.ASCII.GetString(memory.ToArray());
         Require(response.StartsWith(expected, StringComparison.Ordinal),
             $"SSH session did not survive failed direct-tcpip channel (got '{response}')");
+    }
+
+    private async Task LiveAppInternetAsync()
+    {
+        string? account = Environment.GetEnvironmentVariable("TUNNELDESK_LIVE_ACCOUNT");
+        if (string.IsNullOrWhiteSpace(account)) return;
+
+        var uri = new Uri(account);
+        string userInfo = Uri.UnescapeDataString(uri.UserInfo);
+        int separator = userInfo.IndexOf(':');
+        Require(separator > 0, "live account must contain username and password");
+        string userName = userInfo[..separator];
+        string password = userInfo[(separator + 1)..];
+
+        var config = new SshSessionConfiguration();
+        config.AddService(typeof(PortForwardingService));
+        var trace = new TraceSource("TunnelDesk.LiveCheck", SourceLevels.Off);
+        var client = new SshClient(config, trace);
+        var session = await client
+            .OpenSessionAsync(uri.Host, uri.Port)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        session.Authenticating += (_, e) =>
+        {
+            if (e.AuthenticationType == SshAuthenticationType.ServerPublicKey)
+            {
+                e.AuthenticationTask = Task.FromResult<ClaimsPrincipal?>(
+                    new ClaimsPrincipal(new ClaimsIdentity()));
+            }
+        };
+
+        bool accepted = await session.AuthenticateAsync((userName, password))
+            .WaitAsync(TimeSpan.FromSeconds(10));
+        Require(accepted, "live app rejected the account from its own log");
+
+        await using var live = new TestClient(client, session, null!);
+        await using var stream = await live.Session
+            .StreamToRemotePortAsync("example.com", 80)
+            .WaitAsync(TimeSpan.FromSeconds(20));
+        byte[] request = Encoding.ASCII.GetBytes("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n");
+        await stream.WriteAsync(request).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await stream.FlushAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        using var memory = new MemoryStream();
+        byte[] buffer = new byte[512];
+        while (memory.Length < 16)
+        {
+            int read = await stream.ReadAsync(buffer.AsMemory()).AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+            if (read == 0) break;
+            memory.Write(buffer, 0, read);
+        }
+
+        string response = Encoding.ASCII.GetString(memory.ToArray());
+        Require(response.StartsWith("HTTP/1.", StringComparison.Ordinal),
+            $"live app did not reach the internet (got '{response}')");
     }
 
     private async Task InternetForwardAsync()

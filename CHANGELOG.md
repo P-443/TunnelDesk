@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.8] - 2026-12-01
+
+### Fixed
+- Forwarded channels now dispose their SSH stream asynchronously so a peer disconnect cannot raise unobserved `AggregateException`s from fire-and-forget channel closes.
+- Transport write failures wrapping `ObjectDisposedException` or nested aggregates are treated as per-channel closes instead of tearing down the SSH session.
+
+### Added
+- Opt-in live-app check that connects with the account printed by the running app and fetches a real HTTP response through `direct-tcpip`.
+
 ## [1.0.7] - 2026-12-01
 
 ### Fixed

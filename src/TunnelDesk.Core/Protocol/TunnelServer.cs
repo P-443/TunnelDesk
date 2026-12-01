@@ -299,6 +299,11 @@ public sealed class TunnelServer : IAsyncDisposable
             return IsPeerDisconnect(innerSocket);
         }
 
+        if (ex is AggregateException aggregate)
+        {
+            return aggregate.Flatten().InnerExceptions.Any(IsPeerDisconnect);
+        }
+
         if (ex is SshConnectionException ssh)
         {
             return ssh.DisconnectReason is SshDisconnectReason.ConnectionLost

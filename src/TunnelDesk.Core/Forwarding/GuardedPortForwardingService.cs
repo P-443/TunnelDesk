@@ -98,12 +98,12 @@ public sealed class GuardedPortForwardingService : PortForwardingService
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            channelStream.Dispose();
+            await channelStream.DisposeAsync().ConfigureAwait(false);
             throw;
         }
         catch (Exception ex)
         {
-            channelStream.Dispose();
+            await channelStream.DisposeAsync().ConfigureAwait(false);
             request.FailureReason = SshChannelOpenFailureReason.ConnectFailed;
             request.FailureDescription = ex.Message;
             string nic = _config.Connector?.Interface.Description ?? "automatic";
@@ -153,7 +153,9 @@ public sealed class GuardedPortForwardingService : PortForwardingService
             }
             finally
             {
-                channelStream.Dispose();
+                // DisposeAsync observes the SSH channel close task; fire-and-forget Dispose
+                // produced unobserved AggregateExceptions when the peer had already left.
+                await channelStream.DisposeAsync().ConfigureAwait(false);
                 _config.Log?.Invoke(TunnelLogEntry.Create(TunnelLogSeverity.Debug,
                     $"direct-tcpip {target} closed; up={sent} down={received}; first close: {firstClose}."));
             }
@@ -201,6 +203,11 @@ public sealed class GuardedPortForwardingService : PortForwardingService
 
     private static bool IsStreamClosed(Exception ex)
     {
+        if (ex is AggregateException aggregate)
+        {
+            return aggregate.Flatten().InnerExceptions.Any(IsStreamClosed);
+        }
+
         if (ex is ObjectDisposedException or OperationCanceledException) return true;
         if (ex is SocketException socket)
         {
